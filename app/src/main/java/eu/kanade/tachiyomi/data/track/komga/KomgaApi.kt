@@ -25,7 +25,7 @@ class KomgaApi(
 ) {
 
     private fun HttpSource.trackerHeaders(): Headers = headers.newBuilder()
-        .set("User-Agent", "Mihon v${BuildConfig.VERSION_NAME} (${BuildConfig.APPLICATION_ID})")
+        .set("User-Agent", "kone v${BuildConfig.VERSION_NAME} (${BuildConfig.APPLICATION_ID})")
         .build()
 
     suspend fun getTrackSearch(source: HttpSource, storedUrl: String): TrackSearch =
