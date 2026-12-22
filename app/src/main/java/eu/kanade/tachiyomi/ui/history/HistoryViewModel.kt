@@ -43,6 +43,7 @@ import tachiyomi.domain.category.interactor.GetCategories
 import tachiyomi.domain.category.interactor.SetMangaCategories
 import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.chapter.repository.ChapterRepository
 import tachiyomi.domain.history.interactor.GetHistory
 import tachiyomi.domain.history.interactor.GetNextChapters
 import tachiyomi.domain.history.interactor.RemoveHistory
@@ -63,6 +64,7 @@ class HistoryViewModel(
     private val addTracks: AddTracks,
     private val getCategories: GetCategories,
     private val getDuplicateLibraryManga: GetDuplicateLibraryManga,
+    private val chapterRepository: ChapterRepository,
     private val getHistory: GetHistory,
     private val getManga: GetManga,
     private val getNextChapters: GetNextChapters,
@@ -107,8 +109,13 @@ class HistoryViewModel(
     }
         .stateIn(viewModelScope + subscriberGate, subscriberGate.whileSubscribed(5.seconds), State())
 
-    private fun List<HistoryWithRelations>.toHistoryUiModels(): List<HistoryUiModel> {
-        return map { HistoryUiModel.Item(it) }
+    private suspend fun List<HistoryWithRelations>.toHistoryUiModels(): List<HistoryUiModel> {
+        // The row says which chapter was last read and where in it, which the history view does not carry
+        val chapters = chapterRepository.getChaptersByMangaIds(map { it.mangaId }.distinct()).associateBy { it.id }
+        return map { history ->
+            val chapter = chapters[history.chapterId]
+            HistoryUiModel.Item(history, chapter?.name, chapter?.lastPageRead ?: -1)
+        }
             .insertSeparators { before, after ->
                 val beforeDate = before?.item?.readAt?.toLocalDate()
                 val afterDate = after?.item?.readAt?.toLocalDate()
