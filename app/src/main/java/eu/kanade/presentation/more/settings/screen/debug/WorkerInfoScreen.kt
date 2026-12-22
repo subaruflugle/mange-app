@@ -40,11 +40,11 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
-import mihon.app.di.appGraph
-import mihon.core.navigation.LocalNavigator
-import mihon.core.navigation.WorkerInfoRoute
-import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.rounded.ContentCopy
+import kone.app.di.appGraph
+import kone.core.navigation.LocalNavigator
+import kone.core.navigation.WorkerInfoRoute
+import kone.icons.materialsymbols.MaterialSymbols
+import kone.icons.materialsymbols.rounded.ContentCopy
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource

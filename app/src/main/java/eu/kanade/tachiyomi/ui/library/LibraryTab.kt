@@ -14,7 +14,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.util.fastAll
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.result.LocalResultEventBus
@@ -26,7 +25,6 @@ import eu.kanade.presentation.library.LibrarySettingsDialog
 import eu.kanade.presentation.library.components.LibraryContent
 import eu.kanade.presentation.library.components.LibraryToolbar
 import eu.kanade.presentation.manga.components.LibraryBottomActionMenu
-import eu.kanade.presentation.more.onboarding.GETTING_STARTED_URL
 import eu.kanade.tachiyomi.data.library.LibraryUpdateWorker
 import eu.kanade.tachiyomi.ui.home.ShowBottomNavEvent
 import eu.kanade.tachiyomi.ui.home.TopLevelRoute
@@ -34,13 +32,11 @@ import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import eu.kanade.tachiyomi.util.system.workManager
 import kotlinx.coroutines.launch
-import mihon.core.navigation.CategoryRoute
-import mihon.core.navigation.GlobalSearchRoute
-import mihon.core.navigation.LocalNavigator
-import mihon.core.navigation.MangaRoute
-import mihon.core.navigation.MigrationConfigRoute
-import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.automirroredrounded.Help
+import kone.core.navigation.CategoryRoute
+import kone.core.navigation.GlobalSearchRoute
+import kone.core.navigation.LocalNavigator
+import kone.core.navigation.MangaRoute
+import kone.core.navigation.MigrationConfigRoute
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.library.model.LibraryManga
@@ -49,7 +45,6 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
-import tachiyomi.presentation.core.screens.EmptyScreenAction
 import tachiyomi.presentation.core.screens.LoadingScreen
 import tachiyomi.source.local.isLocal
 
@@ -138,17 +133,9 @@ fun LibraryTab() {
                 LoadingScreen(Modifier.padding(contentPadding))
             }
             state.searchQuery.isNullOrEmpty() && !state.hasActiveFilters && state.isLibraryEmpty -> {
-                val handler = LocalUriHandler.current
                 EmptyScreen(
                     stringRes = MR.strings.information_empty_library,
                     modifier = Modifier.padding(contentPadding),
-                    actions = listOf(
-                        EmptyScreenAction(
-                            stringRes = MR.strings.getting_started_guide,
-                            icon = MaterialSymbols.AutoMirroredRounded.Help,
-                            onClick = { handler.openUri(GETTING_STARTED_URL) },
-                        ),
-                    ),
                 )
             }
             else -> {

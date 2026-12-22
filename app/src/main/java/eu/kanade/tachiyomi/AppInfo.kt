@@ -2,9 +2,10 @@ package eu.kanade.tachiyomi
 
 import android.app.Application
 import eu.kanade.tachiyomi.source.model.SManga
-import mihon.app.di.appGraph
-import mihon.domain.manga.model.toSManga
+import kone.app.di.appGraph
+import kone.domain.manga.model.toSManga
 import tachiyomi.core.common.util.system.ImageUtil
+import tachiyomi.domain.manga.model.ContentRating
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
@@ -43,5 +44,7 @@ object AppInfo {
      * @since tachiyomix 1.7
      */
     fun getMaxContentRating(): SManga.ContentRating =
-        Injekt.get<Application>().appGraph.sourcePreferences.maxContentRating.get().toSManga()
+        Injekt.get<Application>().appGraph.sourcePreferences.maxContentRating.get()
+            .coerceAtMost(ContentRating.Teen)
+            .toSManga()
 }

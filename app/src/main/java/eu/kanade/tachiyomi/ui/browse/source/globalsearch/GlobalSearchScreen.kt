@@ -9,9 +9,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
 import eu.kanade.presentation.browse.GlobalSearchScreen
-import mihon.core.navigation.BrowseSourceRoute
-import mihon.core.navigation.LocalNavigator
-import mihon.core.navigation.MangaRoute
+import kone.core.navigation.BrowseSourceRoute
+import kone.core.navigation.LocalNavigator
+import kone.core.navigation.MangaRoute
 import tachiyomi.presentation.core.screens.LoadingScreen
 
 @Composable

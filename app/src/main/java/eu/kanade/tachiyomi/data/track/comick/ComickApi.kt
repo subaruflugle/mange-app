@@ -54,7 +54,7 @@ class ComickApi(
                     buildString {
                         append("kone/v${BuildConfig.VERSION_NAME} ")
                         append("(${BuildConfig.APPLICATION_ID}) ${BuildConfig.COMMIT_SHA}) ")
-                        append("(Android) (https://github.com/mihonapp/mihon)")
+                        append("(Android) (https://github.com/subaruflugle/mange-app)")
                     },
                 )
                 .header("Accept", jsonMime.toString())
@@ -267,7 +267,7 @@ class ComickApi(
 
     companion object {
         private const val CLIENT_ID = "SGrUojDvbgqfhSCQbwfCjUPIccYMJdBH"
-        private const val REDIRECT_URI = "app.mihon://comick-auth"
+        private const val REDIRECT_URI = "app.kone://comick-auth"
 
         private const val LIBRARY_WRITE_SCOPE = "library:write"
         private const val SCOPES = "library:read $LIBRARY_WRITE_SCOPE offline_access"

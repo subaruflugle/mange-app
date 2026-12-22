@@ -8,17 +8,17 @@ import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.more.settings.widget.SwitchPreferenceWidget
 import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
 import eu.kanade.tachiyomi.ui.more.DownloadQueueState
-import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.automirroredrounded.Help
-import mihon.icons.materialsymbols.automirroredrounded.Label
-import mihon.icons.materialsymbols.rounded.CloudOff
-import mihon.icons.materialsymbols.rounded.Download
-import mihon.icons.materialsymbols.rounded.Eyeglasses2
-import mihon.icons.materialsymbols.rounded.Info
-import mihon.icons.materialsymbols.rounded.QueryStats
-import mihon.icons.materialsymbols.rounded.Settings
-import mihon.icons.materialsymbols.rounded.Storage
-import mihon.icons.materialsymbols.roundedfilled.VolunteerActivism
+import kone.icons.materialsymbols.MaterialSymbols
+import kone.icons.materialsymbols.automirroredrounded.Help
+import kone.icons.materialsymbols.automirroredrounded.Label
+import kone.icons.materialsymbols.rounded.CloudOff
+import kone.icons.materialsymbols.rounded.Download
+import kone.icons.materialsymbols.rounded.Eyeglasses2
+import kone.icons.materialsymbols.rounded.Info
+import kone.icons.materialsymbols.rounded.QueryStats
+import kone.icons.materialsymbols.rounded.Settings
+import kone.icons.materialsymbols.rounded.Storage
+import kone.icons.materialsymbols.roundedfilled.VolunteerActivism
 import tachiyomi.core.common.Constants
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.ScrollbarLazyColumn
@@ -38,6 +38,8 @@ fun MoreScreen(
     onClickStats: () -> Unit,
     onClickDataAndStorage: () -> Unit,
     onClickSettings: () -> Unit,
+    onClickAccount: () -> Unit,
+    onClickKomaHistory: () -> Unit,
     onClickSupport: () -> Unit,
     onClickAbout: () -> Unit,
 ) {
@@ -133,6 +135,20 @@ fun MoreScreen(
             }
             item {
                 TextPreferenceWidget(
+                    title = stringResource(MR.strings.community_account),
+                    icon = MaterialSymbols.Rounded.Info,
+                    onPreferenceClick = onClickAccount,
+                )
+            }
+            item {
+                TextPreferenceWidget(
+                    title = stringResource(MR.strings.community_koma_history),
+                    icon = MaterialSymbols.Rounded.Info,
+                    onPreferenceClick = onClickKomaHistory,
+                )
+            }
+            item {
+                TextPreferenceWidget(
                     title = stringResource(MR.strings.label_support_us),
                     icon = MaterialSymbols.RoundedFilled.VolunteerActivism,
                     onPreferenceClick = onClickSupport,
@@ -147,9 +163,9 @@ fun MoreScreen(
             }
             item {
                 TextPreferenceWidget(
-                    title = stringResource(MR.strings.label_help),
+                    title = stringResource(MR.strings.community_whatsapp),
                     icon = MaterialSymbols.AutoMirroredRounded.Help,
-                    onPreferenceClick = { uriHandler.openUri(Constants.URL_HELP) },
+                    onPreferenceClick = { uriHandler.openUri(Constants.URL_WHATSAPP) },
                 )
             }
         }

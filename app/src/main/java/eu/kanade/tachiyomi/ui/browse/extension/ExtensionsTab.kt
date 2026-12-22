@@ -16,11 +16,11 @@ import eu.kanade.presentation.components.TabContent
 import eu.kanade.tachiyomi.extension.model.Extension
 import eu.kanade.tachiyomi.extension.util.ExtensionLoader
 import eu.kanade.tachiyomi.util.system.isPackageInstalled
-import mihon.core.navigation.ExtensionDetailsRoute
-import mihon.core.navigation.ExtensionFilterRoute
-import mihon.core.navigation.ExtensionStoresRoute
-import mihon.core.navigation.LocalNavigator
-import mihon.core.navigation.WebViewRoute
+import kone.core.navigation.ExtensionDetailsRoute
+import kone.core.navigation.ExtensionFilterRoute
+import kone.core.navigation.ExtensionStoresRoute
+import kone.core.navigation.LocalNavigator
+import kone.core.navigation.WebViewRoute
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 

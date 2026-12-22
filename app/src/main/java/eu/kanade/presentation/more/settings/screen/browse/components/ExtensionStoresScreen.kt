@@ -11,9 +11,9 @@ import androidx.compose.ui.Modifier
 import eu.kanade.presentation.category.components.CategoryFloatingActionButton
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.more.settings.screen.browse.ExtensionStoreScreenState
-import mihon.domain.extension.model.ExtensionStore
-import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.rounded.Refresh
+import kone.domain.extension.model.ExtensionStore
+import kone.icons.materialsymbols.MaterialSymbols
+import kone.icons.materialsymbols.rounded.Refresh
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.padding
@@ -27,8 +27,6 @@ fun ExtensionStoresScreen(
     state: ExtensionStoreScreenState.Success,
     onClickCreate: () -> Unit,
     onCopy: (ExtensionStore) -> Unit,
-    onOpenWebsite: (ExtensionStore) -> Unit,
-    onOpenDiscord: (ExtensionStore) -> Unit,
     onClickDelete: (ExtensionStore) -> Unit,
     onClickRefresh: () -> Unit,
     navigateUp: () -> Unit,
@@ -71,8 +69,6 @@ fun ExtensionStoresScreen(
             paddingValues = paddingValues + topSmallPaddingValues +
                 PaddingValues(horizontal = MaterialTheme.padding.medium),
             onCopy = onCopy,
-            onOpenWebsite = onOpenWebsite,
-            onOpenDiscord = onOpenDiscord,
             onClickDelete = onClickDelete,
         )
     }

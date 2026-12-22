@@ -44,10 +44,10 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.withContext
-import mihon.core.common.utils.mutate
-import mihon.core.metro.AppCoroutineScope
-import mihon.domain.library.model.search.QueryNode
-import mihon.feature.library.matches
+import kone.core.common.utils.mutate
+import kone.core.metro.AppCoroutineScope
+import kone.domain.library.model.search.QueryNode
+import kone.feature.library.matches
 import tachiyomi.core.common.preference.CheckboxState
 import tachiyomi.core.common.preference.TriState
 import tachiyomi.core.common.util.lang.SubscriberGate

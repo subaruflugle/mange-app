@@ -49,7 +49,7 @@ class CloudflareInterceptor(
     private val listenerScript = """
         addEventListener("message", ({data}) => {
             if (data?.source === "cloudflare-challenge") {
-                mihon?.postMessage(data.event);
+                kone?.postMessage(data.event);
             }
         })
     """.trimIndent()
@@ -157,9 +157,9 @@ class CloudflareInterceptor(
 
             if (useIsolatedWorld) {
                 // An isolated world keeps the bridge out of the page's reach
-                val world = WebViewCompat.getExecutionWorld(webview, "mihon")
+                val world = WebViewCompat.getExecutionWorld(webview, "kone")
                 val origins = setOf(originalRequest.url.origin())
-                WebViewCompat.addWebMessageListener(webview, "mihon", origins, world) { _, message, _, isMainFrame, _ ->
+                WebViewCompat.addWebMessageListener(webview, "kone", origins, world) { _, message, _, isMainFrame, _ ->
                     if (isMainFrame) message.data?.let(::onChallengeEvent)
                 }
                 listenerScriptHandler = WebViewCompat.addJavaScriptOnEvent(
@@ -176,7 +176,7 @@ class CloudflareInterceptor(
                         @JavascriptInterface
                         fun postMessage(event: String) = executor.execute { onChallengeEvent(event) }
                     },
-                    "mihon",
+                    "kone",
                 )
             }
 
@@ -242,11 +242,11 @@ class CloudflareInterceptor(
                     if (useIsolatedWorld) {
                         WebViewCompat.removeWebMessageListener(
                             this,
-                            WebViewCompat.getExecutionWorld(this, "mihon"),
-                            "mihon",
+                            WebViewCompat.getExecutionWorld(this, "kone"),
+                            "kone",
                         )
                     } else {
-                        removeJavascriptInterface("mihon")
+                        removeJavascriptInterface("kone")
                     }
                     listenerScriptHandler?.remove()
                     stopLoading()

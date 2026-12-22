@@ -3,11 +3,7 @@ package eu.kanade.presentation.more.settings.screen.about
 import android.content.Context
 import android.text.format.DateFormat
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
@@ -26,7 +22,6 @@ import eu.kanade.presentation.more.LogoHeader
 import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
 import eu.kanade.presentation.util.rememberIs24HourSystem
 import eu.kanade.tachiyomi.BuildConfig
-import eu.kanade.tachiyomi.data.updater.RELEASE_URL
 import eu.kanade.tachiyomi.util.lang.toDateTimestampString
 import eu.kanade.tachiyomi.util.system.copyToClipboard
 import eu.kanade.tachiyomi.util.system.isFossBuildType
@@ -39,24 +34,15 @@ import kotlinx.coroutines.withContext
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import logcat.LogPriority
-import mihon.app.di.appGraph
-import mihon.core.navigation.LocalBackButtonVisibility
-import mihon.core.navigation.LocalNavigator
-import mihon.core.navigation.NewUpdateRoute
-import mihon.core.navigation.OpenSourceLicensesRoute
-import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.rounded.Public
-import mihon.icons.simpleicons.Discord
-import mihon.icons.simpleicons.Facebook
-import mihon.icons.simpleicons.Github
-import mihon.icons.simpleicons.Reddit
-import mihon.icons.simpleicons.SimpleIcons
-import mihon.icons.simpleicons.X
+import kone.app.di.appGraph
+import kone.core.navigation.LocalBackButtonVisibility
+import kone.core.navigation.LocalNavigator
+import kone.core.navigation.NewUpdateRoute
+import kone.core.navigation.OpenSourceLicensesRoute
 import tachiyomi.core.common.Constants
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.release.interactor.GetApplicationRelease
 import tachiyomi.i18n.MR
-import tachiyomi.presentation.core.components.LinkIcon
 import tachiyomi.presentation.core.components.ScrollbarLazyColumn
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
@@ -149,15 +135,6 @@ fun AboutScreen() {
                 }
             }
 
-            if (!BuildConfig.DEBUG) {
-                item {
-                    TextPreferenceWidget(
-                        title = stringResource(MR.strings.whats_new),
-                        onPreferenceClick = { uriHandler.openUri(RELEASE_URL) },
-                    )
-                }
-            }
-
             item {
                 TextPreferenceWidget(
                     title = stringResource(MR.strings.licenses),
@@ -167,49 +144,10 @@ fun AboutScreen() {
 
             item {
                 TextPreferenceWidget(
-                    title = stringResource(MR.strings.privacy_policy),
-                    onPreferenceClick = { uriHandler.openUri("https://mihon.app/privacy/") },
+                    title = stringResource(MR.strings.community_whatsapp),
+                    onPreferenceClick = { uriHandler.openUri(Constants.URL_WHATSAPP) },
                 )
             }
-
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 8.dp),
-                    horizontalArrangement = Arrangement.Center,
-                ) {
-                    LinkIcon(
-                        label = stringResource(MR.strings.website),
-                        icon = MaterialSymbols.Rounded.Public,
-                        url = "https://mihon.app",
-                    )
-                    LinkIcon(
-                        label = "Discord",
-                        icon = SimpleIcons.Discord,
-                        url = Constants.URL_DISCORD,
-                    )
-                    LinkIcon(
-                        label = "X",
-                        icon = SimpleIcons.X,
-                        url = "https://x.com/mihonapp",
-                    )
-                    LinkIcon(
-                        label = "Facebook",
-                        icon = SimpleIcons.Facebook,
-                        url = "https://facebook.com/mihonapp",
-                    )
-                    LinkIcon(
-                        label = "Reddit",
-                        icon = SimpleIcons.Reddit,
-                        url = "https://www.reddit.com/r/mihonapp",
-                    )
-                    LinkIcon(
-                        label = "GitHub",
-                        icon = SimpleIcons.Github,
-                        url = "https://github.com/mihonapp",
-                    )
-                }
             }
         }
     }

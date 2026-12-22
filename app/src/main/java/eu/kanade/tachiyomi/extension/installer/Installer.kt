@@ -6,7 +6,7 @@ import androidx.annotation.CallSuper
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.extension.model.InstallStep
 import logcat.LogPriority
-import mihon.app.di.appGraph
+import kone.app.di.appGraph
 import tachiyomi.core.common.util.system.logcat
 import java.util.Collections
 import java.util.concurrent.CopyOnWriteArraySet

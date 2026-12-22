@@ -1,6 +1,6 @@
 plugins {
-    alias(mihonx.plugins.android.library)
-    alias(mihonx.plugins.spotless)
+    alias(konex.plugins.android.library)
+    alias(konex.plugins.spotless)
 
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.metro)

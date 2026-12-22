@@ -23,14 +23,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
-import mihon.domain.extension.model.ExtensionStore
-import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.automirroredrounded.Label
-import mihon.icons.materialsymbols.rounded.ContentCopy
-import mihon.icons.materialsymbols.rounded.Delete
-import mihon.icons.materialsymbols.rounded.Public
-import mihon.icons.simpleicons.Discord
-import mihon.icons.simpleicons.SimpleIcons
+import kone.domain.extension.model.ExtensionStore
+import kone.icons.materialsymbols.MaterialSymbols
+import kone.icons.materialsymbols.automirroredrounded.Label
+import kone.icons.materialsymbols.rounded.ContentCopy
+import kone.icons.materialsymbols.rounded.Delete
+import kone.icons.materialsymbols.rounded.Public
+import kone.icons.simpleicons.Discord
+import kone.icons.simpleicons.SimpleIcons
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
@@ -41,8 +41,6 @@ fun ExtensionStoresContent(
     lazyListState: LazyListState,
     paddingValues: PaddingValues,
     onCopy: (ExtensionStore) -> Unit,
-    onOpenWebsite: (ExtensionStore) -> Unit,
-    onOpenDiscord: (ExtensionStore) -> Unit,
     onClickDelete: (ExtensionStore) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -57,8 +55,6 @@ fun ExtensionStoresContent(
                 ExtensionStoresListItem(
                     modifier = Modifier.animateItem(),
                     store = it,
-                    onOpenWebsite = { onOpenWebsite(it) },
-                    onOpenDiscord = { onOpenDiscord(it) },
                     onCopy = { onCopy(it) },
                     onDelete = { onClickDelete(it) },
                 )
@@ -70,8 +66,6 @@ fun ExtensionStoresContent(
 @Composable
 private fun ExtensionStoresListItem(
     store: ExtensionStore,
-    onOpenWebsite: () -> Unit,
-    onOpenDiscord: () -> Unit,
     onCopy: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
@@ -101,22 +95,6 @@ private fun ExtensionStoresListItem(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.End,
         ) {
-            IconButton(onClick = onOpenWebsite) {
-                Icon(
-                    imageVector = MaterialSymbols.Rounded.Public,
-                    contentDescription = stringResource(MR.strings.action_open_in_browser),
-                )
-            }
-
-            if (store.contact.discord != null) {
-                IconButton(onClick = onOpenDiscord) {
-                    Icon(
-                        imageVector = SimpleIcons.Discord,
-                        contentDescription = null,
-                    )
-                }
-            }
-
             IconButton(onClick = onCopy) {
                 Icon(
                     imageVector = MaterialSymbols.Rounded.ContentCopy,
@@ -124,11 +102,13 @@ private fun ExtensionStoresListItem(
                 )
             }
 
-            IconButton(onClick = onDelete) {
-                Icon(
-                    imageVector = MaterialSymbols.Rounded.Delete,
-                    contentDescription = stringResource(MR.strings.action_delete),
-                )
+            if (store.indexUrl != ExtensionStore.FIXED_INDEX_URL) {
+                IconButton(onClick = onDelete) {
+                    Icon(
+                        imageVector = MaterialSymbols.Rounded.Delete,
+                        contentDescription = stringResource(MR.strings.action_delete),
+                    )
+                }
             }
         }
     }

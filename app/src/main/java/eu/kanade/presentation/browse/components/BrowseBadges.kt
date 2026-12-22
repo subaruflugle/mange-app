@@ -1,8 +1,8 @@
 package eu.kanade.presentation.browse.components
 
 import androidx.compose.runtime.Composable
-import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.rounded.CollectionsBookmark
+import kone.icons.materialsymbols.MaterialSymbols
+import kone.icons.materialsymbols.rounded.CollectionsBookmark
 import tachiyomi.presentation.core.components.Badge
 
 @Composable

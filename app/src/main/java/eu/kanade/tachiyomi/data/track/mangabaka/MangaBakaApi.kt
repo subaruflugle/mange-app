@@ -53,7 +53,7 @@ class MangaBakaApi(
                 buildString {
                     append("kone/v${BuildConfig.VERSION_NAME} ")
                     append("(${BuildConfig.APPLICATION_ID} ${BuildConfig.COMMIT_SHA}) ")
-                    append("(Android) (https://github.com/mihonapp/mihon)")
+                    append("(Android) (https://github.com/subaruflugle/mange-app)")
                 },
             )
             .build()
@@ -286,7 +286,7 @@ class MangaBakaApi(
         private const val OAUTH_URL = "$BASE_URL/auth/oauth2"
         private const val SCOPES = "library.read library.write offline_access openid"
 
-        private const val REDIRECT_URI = "mihon://mangabaka-auth"
+        private const val REDIRECT_URI = "kone://mangabaka-auth"
 
         private const val APP_JSON = "application/json"
 

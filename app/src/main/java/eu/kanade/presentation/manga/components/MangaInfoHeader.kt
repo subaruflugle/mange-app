@@ -76,24 +76,25 @@ import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.util.system.copyToClipboard
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.daysUntil
-import mihon.app.di.appGraph
-import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.rounded.AttachMoney
-import mihon.icons.materialsymbols.rounded.Block
-import mihon.icons.materialsymbols.rounded.Check
-import mihon.icons.materialsymbols.rounded.Close
-import mihon.icons.materialsymbols.rounded.DoneAll
-import mihon.icons.materialsymbols.rounded.Favorite
-import mihon.icons.materialsymbols.rounded.HourglassEmpty
-import mihon.icons.materialsymbols.rounded.Person
-import mihon.icons.materialsymbols.rounded.Public
-import mihon.icons.materialsymbols.rounded.Schedule
-import mihon.icons.materialsymbols.rounded.Sync
-import mihon.icons.materialsymbols.rounded.UpdateDisabled
-import mihon.icons.materialsymbols.roundedfilled.Brush
-import mihon.icons.materialsymbols.roundedfilled.Favorite
-import mihon.icons.materialsymbols.roundedfilled.Pause
-import mihon.icons.materialsymbols.roundedfilled.Warning
+import kone.app.di.appGraph
+import kone.icons.materialsymbols.MaterialSymbols
+import kone.icons.materialsymbols.rounded.AttachMoney
+import kone.icons.materialsymbols.rounded.Block
+import kone.icons.materialsymbols.rounded.Check
+import kone.icons.materialsymbols.rounded.Close
+import kone.icons.materialsymbols.rounded.DoneAll
+import kone.icons.materialsymbols.rounded.Favorite
+import kone.icons.materialsymbols.rounded.HourglassEmpty
+import kone.icons.materialsymbols.rounded.Info
+import kone.icons.materialsymbols.rounded.Person
+import kone.icons.materialsymbols.rounded.Public
+import kone.icons.materialsymbols.rounded.Schedule
+import kone.icons.materialsymbols.rounded.Sync
+import kone.icons.materialsymbols.rounded.UpdateDisabled
+import kone.icons.materialsymbols.roundedfilled.Brush
+import kone.icons.materialsymbols.roundedfilled.Favorite
+import kone.icons.materialsymbols.roundedfilled.Pause
+import kone.icons.materialsymbols.roundedfilled.Warning
 import org.intellij.markdown.MarkdownElementTypes
 import org.intellij.markdown.MarkdownTokenTypes
 import org.intellij.markdown.ast.findChildOfType
@@ -186,6 +187,7 @@ fun MangaActionRow(
     onWebViewClicked: (() -> Unit)?,
     onWebViewLongClicked: (() -> Unit)?,
     onTrackingClicked: () -> Unit,
+    onCommentsClicked: () -> Unit,
     onEditIntervalClicked: (() -> Unit)?,
     onEditCategory: (() -> Unit)?,
     modifier: Modifier = Modifier,
@@ -237,6 +239,12 @@ fun MangaActionRow(
             icon = if (trackingCount == 0) MaterialSymbols.Rounded.Sync else MaterialSymbols.Rounded.Check,
             color = if (trackingCount == 0) defaultActionButtonColor else MaterialTheme.colorScheme.primary,
             onClick = onTrackingClicked,
+        )
+        MangaActionButton(
+            title = stringResource(MR.strings.community_comments_short),
+            icon = MaterialSymbols.Rounded.Info,
+            color = defaultActionButtonColor,
+            onClick = onCommentsClicked,
         )
         if (onWebViewClicked != null) {
             MangaActionButton(

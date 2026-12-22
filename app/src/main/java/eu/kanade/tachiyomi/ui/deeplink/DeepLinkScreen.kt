@@ -10,9 +10,9 @@ import androidx.compose.ui.platform.LocalContext
 import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
-import mihon.core.navigation.GlobalSearchRoute
-import mihon.core.navigation.LocalNavigator
-import mihon.core.navigation.MangaRoute
+import kone.core.navigation.GlobalSearchRoute
+import kone.core.navigation.LocalNavigator
+import kone.core.navigation.MangaRoute
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource

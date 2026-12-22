@@ -87,7 +87,6 @@ import eu.kanade.tachiyomi.data.notification.NotificationReceiver
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.ui.base.activity.BaseActivity
 import eu.kanade.tachiyomi.ui.home.TabEvent
-import eu.kanade.tachiyomi.ui.home.TopLevelRoute
 import eu.kanade.tachiyomi.util.system.dpToPx
 import eu.kanade.tachiyomi.util.system.isBenchmarkBuildType
 import eu.kanade.tachiyomi.util.system.isNavigationBarNeedsScrim
@@ -105,38 +104,38 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import logcat.LogPriority
-import mihon.app.di.AppGraph
-import mihon.app.di.appGraph
-import mihon.core.metro.metroGraph
-import mihon.core.migration.Migrator
-import mihon.core.navigation.AssistContentManager
-import mihon.core.navigation.BrowseSourceRoute
-import mihon.core.navigation.DeepLinkRoute
-import mihon.core.navigation.ExtensionStoresRoute
-import mihon.core.navigation.GlobalSearchRoute
-import mihon.core.navigation.HomeRoute
-import mihon.core.navigation.LocalAssistContentManager
-import mihon.core.navigation.LocalNavigator
-import mihon.core.navigation.MangaRoute
-import mihon.core.navigation.Navigator
-import mihon.core.navigation.NavigatorDisplay
-import mihon.core.navigation.NewUpdateRoute
-import mihon.core.navigation.OnboardingRoute
-import mihon.core.navigation.RestoreBackupRoute
-import mihon.core.navigation.SupportUsRoute
-import mihon.core.navigation.TrackInfoDialogRoute
-import mihon.core.navigation.appEntries
-import mihon.core.navigation.predictiveBackPop
-import mihon.core.navigation.rememberNavigator
-import mihon.core.navigation.rememberOverlaySheetSceneStrategy
-import mihon.core.navigation.rememberPredictiveBackNavEntryDecorator
-import mihon.core.navigation.rememberTwoPaneSettingsSceneStrategy
-import mihon.data.cache.ChapterCache
-import mihon.domain.database.repository.DatabaseRepository
-import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.automirroredrounded.OpenInNew
-import mihon.icons.materialsymbols.roundedfilled.VolunteerActivism
-import mihon.presentation.core.util.isTabletUi
+import kone.app.di.AppGraph
+import kone.app.di.appGraph
+import kone.core.metro.metroGraph
+import kone.core.migration.Migrator
+import kone.core.navigation.AssistContentManager
+import kone.core.navigation.BrowseSourceRoute
+import kone.core.navigation.DeepLinkRoute
+import kone.core.navigation.ExtensionStoresRoute
+import kone.core.navigation.GlobalSearchRoute
+import kone.core.navigation.HomeRoute
+import kone.core.navigation.LocalAssistContentManager
+import kone.core.navigation.LocalNavigator
+import kone.core.navigation.MangaRoute
+import kone.core.navigation.Navigator
+import kone.core.navigation.NavigatorDisplay
+import kone.core.navigation.NewUpdateRoute
+import kone.core.navigation.OnboardingRoute
+import kone.core.navigation.RestoreBackupRoute
+import kone.core.navigation.SupportUsRoute
+import kone.core.navigation.TrackInfoDialogRoute
+import kone.core.navigation.appEntries
+import kone.core.navigation.predictiveBackPop
+import kone.core.navigation.rememberNavigator
+import kone.core.navigation.rememberOverlaySheetSceneStrategy
+import kone.core.navigation.rememberPredictiveBackNavEntryDecorator
+import kone.core.navigation.rememberTwoPaneSettingsSceneStrategy
+import kone.data.cache.ChapterCache
+import kone.domain.database.repository.DatabaseRepository
+import kone.icons.materialsymbols.MaterialSymbols
+import kone.icons.materialsymbols.automirroredrounded.OpenInNew
+import kone.icons.materialsymbols.roundedfilled.VolunteerActivism
+import kone.presentation.core.util.isTabletUi
 import soup.compose.material.motion.animation.materialSharedAxisX
 import soup.compose.material.motion.animation.rememberSlideDistance
 import tachiyomi.core.common.Constants
@@ -555,7 +554,7 @@ class MainActivity : BaseActivity() {
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f),
-                            onClick = { uriHandler.openUri(Constants.URL_DISCORD) },
+                            onClick = { uriHandler.openUri(Constants.URL_WHATSAPP) },
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -720,7 +719,7 @@ class MainActivity : BaseActivity() {
 
     private fun Intent.isAddExtensionStoreIntent(): Boolean {
         return (scheme == "tachiyomi" && data?.host == "add-repo") ||
-            (scheme == "mihon" && data?.host == "extension-store")
+            (scheme == "kone" && data?.host == "extension-store")
     }
 
     companion object {

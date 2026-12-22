@@ -18,10 +18,10 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
-import mihon.app.di.appGraph
-import mihon.data.dalvik.DelegateLastClassLoaderCompat
-import mihon.domain.extension.model.ContentWarning
-import mihon.domain.extension.model.ExtensionStore
+import kone.app.di.appGraph
+import kone.data.dalvik.DelegateLastClassLoaderCompat
+import kone.domain.extension.model.ContentWarning
+import kone.domain.extension.model.ExtensionStore
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.source.model.legacyLang
 import java.io.File
@@ -118,7 +118,7 @@ internal object ExtensionLoader {
         val trustExtension = context.appGraph.trustExtension
         val sourcePreferences = context.appGraph.sourcePreferences
         val stores = context.appGraph.extensionStoreRepository.getAllAsFlow().first()
-        val enabledContentWarnings = sourcePreferences.enabledContentWarnings.get()
+        val enabledContentWarnings = sourcePreferences.enabledContentWarnings.get() - ContentWarning.NSFW
         val applyContentWarningsToInstalled = sourcePreferences.applyContentWarningsToInstalled.get()
 
         val pkgManager = context.packageManager
@@ -203,7 +203,7 @@ internal object ExtensionLoader {
             extensionInfo = extensionPackage,
             trustExtension = context.appGraph.trustExtension,
             stores = context.appGraph.extensionStoreRepository.getAll(),
-            enabledContentWarnings = sourcePreferences.enabledContentWarnings.get(),
+            enabledContentWarnings = sourcePreferences.enabledContentWarnings.get() - ContentWarning.NSFW,
             applyContentWarningsToInstalled = sourcePreferences.applyContentWarningsToInstalled.get(),
         )
     }

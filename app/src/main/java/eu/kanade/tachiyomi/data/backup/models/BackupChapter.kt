@@ -2,11 +2,11 @@ package eu.kanade.tachiyomi.data.backup.models
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.protobuf.ProtoNumber
-import mihon.core.common.extensions.JsonObjectEmptyBytes
-import mihon.core.common.extensions.toByteArray
-import mihon.core.common.extensions.toEpochMillisOrZero
-import mihon.core.common.extensions.toInstantOrNull
-import mihon.core.common.extensions.toJsonObject
+import kone.core.common.extensions.JsonObjectEmptyBytes
+import kone.core.common.extensions.toByteArray
+import kone.core.common.extensions.toEpochMillisOrZero
+import kone.core.common.extensions.toInstantOrNull
+import kone.core.common.extensions.toJsonObject
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.model.ChapterStats
 import tachiyomi.domain.chapter.model.ChapterThumbnail

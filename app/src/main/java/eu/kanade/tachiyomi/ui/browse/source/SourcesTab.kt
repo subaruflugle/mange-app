@@ -11,13 +11,13 @@ import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.TabContent
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
-import mihon.core.navigation.BrowseSourceRoute
-import mihon.core.navigation.GlobalSearchRoute
-import mihon.core.navigation.LocalNavigator
-import mihon.core.navigation.SourcesFilterRoute
-import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.rounded.FilterList
-import mihon.icons.materialsymbols.rounded.TravelExplore
+import kone.core.navigation.BrowseSourceRoute
+import kone.core.navigation.GlobalSearchRoute
+import kone.core.navigation.LocalNavigator
+import kone.core.navigation.SourcesFilterRoute
+import kone.icons.materialsymbols.MaterialSymbols
+import kone.icons.materialsymbols.rounded.FilterList
+import kone.icons.materialsymbols.rounded.TravelExplore
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 

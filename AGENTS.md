@@ -1,4 +1,4 @@
-# Mihon
+# kone
 
 An Android manga reader in Kotlin and Jetpack Compose.
 

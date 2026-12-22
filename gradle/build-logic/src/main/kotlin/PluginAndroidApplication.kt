@@ -1,7 +1,7 @@
-import mihon.gradle.extensions.alias
-import mihon.gradle.extensions.libs
-import mihon.gradle.extensions.mihonx
-import mihon.gradle.extensions.plugins
+import kone.gradle.extensions.alias
+import kone.gradle.extensions.libs
+import kone.gradle.extensions.konex
+import kone.gradle.extensions.plugins
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 
@@ -10,7 +10,7 @@ class PluginAndroidApplication : Plugin<Project> {
     override fun apply(target: Project): Unit = with(target) {
         plugins {
             alias(libs.plugins.android.application)
-            alias(mihonx.plugins.android.base)
+            alias(konex.plugins.android.base)
         }
     }
 }

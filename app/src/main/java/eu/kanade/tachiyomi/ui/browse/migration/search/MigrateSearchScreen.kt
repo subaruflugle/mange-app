@@ -7,12 +7,12 @@ import androidx.navigation3.runtime.result.LocalResultEventBus
 import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
 import eu.kanade.presentation.browse.MigrateSearchScreen
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.SearchViewModel
-import mihon.core.navigation.LocalNavigator
-import mihon.core.navigation.MangaRoute
-import mihon.core.navigation.MigrateSourceSearchRoute
-import mihon.core.navigation.MigrationListRoute
-import mihon.feature.migration.dialog.MigrateMangaDialog
-import mihon.feature.migration.list.MatchOverrideEvent
+import kone.core.navigation.LocalNavigator
+import kone.core.navigation.MangaRoute
+import kone.core.navigation.MigrateSourceSearchRoute
+import kone.core.navigation.MigrationListRoute
+import kone.feature.migration.dialog.MigrateMangaDialog
+import kone.feature.migration.list.MatchOverrideEvent
 @Composable
 fun MigrateSearchScreen(mangaId: Long) {
     val navigator = LocalNavigator.current

@@ -1,8 +1,8 @@
 package eu.kanade.tachiyomi.extension.model
 
 import eu.kanade.tachiyomi.source.Source
-import mihon.domain.extension.model.ContentWarning
-import mihon.domain.extension.model.ExtensionStore
+import kone.domain.extension.model.ContentWarning
+import kone.domain.extension.model.ExtensionStore
 import tachiyomi.domain.source.model.StubSource
 import tachiyomi.domain.source.model.languageOf
 

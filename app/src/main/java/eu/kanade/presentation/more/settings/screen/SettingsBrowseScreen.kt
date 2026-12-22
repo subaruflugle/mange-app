@@ -10,10 +10,10 @@ import androidx.fragment.app.FragmentActivity
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.tachiyomi.util.system.AuthenticatorUtil.authenticate
 import kotlinx.serialization.Serializable
-import mihon.app.di.appGraph
-import mihon.core.navigation.ExtensionStoresRoute
-import mihon.core.navigation.LocalNavigator
-import mihon.domain.extension.model.ContentWarning
+import kone.app.di.appGraph
+import kone.core.navigation.ExtensionStoresRoute
+import kone.core.navigation.LocalNavigator
+import kone.domain.extension.model.ContentWarning
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.domain.manga.model.ContentRating
 import tachiyomi.i18n.MR
@@ -62,7 +62,6 @@ data object SettingsBrowseScreen : SearchableSettings {
                         entries = mapOf(
                             ContentWarning.SAFE to stringResource(MR.strings.ext_content_warning_safe),
                             ContentWarning.MIXED to stringResource(MR.strings.ext_content_warning_mixed),
-                            ContentWarning.NSFW to stringResource(MR.strings.ext_content_warning_nsfw),
                         ),
                         title = stringResource(MR.strings.pref_allowed_content_warnings),
                         subtitleProvider = { value, entries ->
@@ -88,8 +87,6 @@ data object SettingsBrowseScreen : SearchableSettings {
                         entries = mapOf(
                             ContentRating.Everyone to stringResource(MR.strings.content_rating_everyone),
                             ContentRating.Teen to stringResource(MR.strings.content_rating_teen),
-                            ContentRating.Mature to stringResource(MR.strings.content_rating_mature),
-                            ContentRating.Adults to stringResource(MR.strings.content_rating_adults),
                         ),
                         title = stringResource(MR.strings.pref_max_content_rating),
                         onValueChanged = { newValue ->

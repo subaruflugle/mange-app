@@ -11,8 +11,7 @@ import eu.kanade.presentation.more.settings.screen.browse.components.ExtensionSt
 import eu.kanade.presentation.more.settings.screen.browse.components.ExtensionStoreDeleteDialog
 import eu.kanade.presentation.more.settings.screen.browse.components.ExtensionStoresScreen
 import eu.kanade.tachiyomi.util.system.copyToClipboard
-import eu.kanade.tachiyomi.util.system.openInBrowser
-import mihon.core.navigation.LocalNavigator
+import kone.core.navigation.LocalNavigator
 import tachiyomi.presentation.core.screens.LoadingScreen
 
 @Composable
@@ -38,8 +37,6 @@ fun ExtensionStoresScreen() {
         state = successState,
         onClickCreate = { viewModel.showDialog(ExtensionStoreDialog.Create()) },
         onCopy = { context.copyToClipboard(it.indexUrl, it.indexUrl) },
-        onOpenWebsite = { it.contact.website.let(context::openInBrowser) },
-        onOpenDiscord = { it.contact.discord?.let(context::openInBrowser) },
         onClickDelete = { viewModel.showDialog(ExtensionStoreDialog.Delete(it)) },
         onClickRefresh = { viewModel.refreshRepos() },
         navigateUp = navigator::pop,

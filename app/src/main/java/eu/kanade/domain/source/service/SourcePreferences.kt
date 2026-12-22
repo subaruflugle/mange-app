@@ -5,8 +5,8 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import eu.kanade.domain.source.interactor.SetMigrateSorting
 import eu.kanade.tachiyomi.util.system.LocaleHelper
-import mihon.domain.extension.model.ContentWarning
-import mihon.domain.migration.models.MigrationFlag
+import kone.domain.extension.model.ContentWarning
+import kone.domain.migration.models.MigrationFlag
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.preference.getEnum
@@ -46,13 +46,12 @@ class SourcePreferences(
 
     val enabledContentWarnings: Preference<Set<ContentWarning>> = preferenceStore.getEnumSet(
         "enabled_content_warnings",
-        setOf(ContentWarning.SAFE, ContentWarning.MIXED, ContentWarning.NSFW),
+        setOf(ContentWarning.SAFE, ContentWarning.MIXED),
     )
 
     val maxContentRating: Preference<ContentRating> = preferenceStore.getEnum(
         "max_content_rating",
-        // Mature may contain sexual content, which hiding NSFW extensions asks to keep out
-        if (ContentWarning.NSFW in enabledContentWarnings.get()) ContentRating.Adults else ContentRating.Teen,
+        ContentRating.Teen,
     )
 
     val applyContentWarningsToInstalled: Preference<Boolean> = preferenceStore.getBoolean(

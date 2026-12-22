@@ -1,12 +1,12 @@
 plugins {
-    alias(mihonx.plugins.android.library)
-    alias(mihonx.plugins.spotless)
+    alias(konex.plugins.android.library)
+    alias(konex.plugins.spotless)
 
     alias(libs.plugins.kotlin.serialization)
 }
 
 android {
-    namespace = "mihon.core.archive"
+    namespace = "kone.core.archive"
 }
 
 dependencies {

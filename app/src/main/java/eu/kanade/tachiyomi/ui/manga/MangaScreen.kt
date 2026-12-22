@@ -49,20 +49,21 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
-import mihon.core.navigation.BrowseSourceRoute
-import mihon.core.navigation.CategoryRoute
-import mihon.core.navigation.GlobalSearchRoute
-import mihon.core.navigation.HomeRoute
-import mihon.core.navigation.LocalAssistUrl
-import mihon.core.navigation.LocalNavigator
-import mihon.core.navigation.MangaNotesRoute
-import mihon.core.navigation.MangaRoute
-import mihon.core.navigation.MigrationConfigRoute
-import mihon.core.navigation.Navigator
-import mihon.core.navigation.TrackInfoDialogRoute
-import mihon.core.navigation.WebViewRoute
-import mihon.feature.migration.dialog.MigrateMangaDialog
-import mihon.presentation.core.util.isTabletUi
+import kone.core.navigation.BrowseSourceRoute
+import kone.core.navigation.CategoryRoute
+import kone.core.navigation.GlobalSearchRoute
+import kone.core.navigation.HomeRoute
+import kone.core.navigation.LocalAssistUrl
+import kone.core.navigation.LocalNavigator
+import kone.core.navigation.CommunityCommentsRoute
+import kone.core.navigation.MangaNotesRoute
+import kone.core.navigation.MangaRoute
+import kone.core.navigation.MigrationConfigRoute
+import kone.core.navigation.Navigator
+import kone.core.navigation.TrackInfoDialogRoute
+import kone.core.navigation.WebViewRoute
+import kone.feature.migration.dialog.MigrateMangaDialog
+import kone.presentation.core.util.isTabletUi
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga
@@ -169,6 +170,15 @@ fun MangaScreen(
             navigator.push(MigrationConfigRoute(successState.manga.id))
         }.takeIf { successState.manga.favorite },
         onEditNotesClicked = { navigator.push(MangaNotesRoute(mangaId = successState.manga.id)) },
+        onCommentsClicked = {
+            navigator.push(
+                CommunityCommentsRoute(
+                    title = successState.manga.title,
+                    cover = successState.manga.thumbnailUrl,
+                    key = successState.manga.url,
+                ),
+            )
+        },
         onMultiBookmarkClicked = viewModel::bookmarkChapters,
         onMultiMarkAsReadClicked = viewModel::markChaptersRead,
         onMarkPreviousAsReadClicked = viewModel::markPreviousChapterRead,

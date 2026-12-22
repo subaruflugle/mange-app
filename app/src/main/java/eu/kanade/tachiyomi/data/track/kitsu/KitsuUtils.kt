@@ -3,15 +3,15 @@ package eu.kanade.tachiyomi.data.track.kitsu
 import eu.kanade.tachiyomi.data.database.models.Track
 import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuUser
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
-import mihon.graphql.kitsu.KitsuFindLibMangaQuery
-import mihon.graphql.kitsu.KitsuGetCurrentAccountQuery
-import mihon.graphql.kitsu.KitsuGetMangaDetailsByIdQuery
-import mihon.graphql.kitsu.KitsuGetMangaDetailsBySlugQuery
-import mihon.graphql.kitsu.KitsuSearchMangaByTitleQuery
-import mihon.graphql.kitsu.fragment.MangaFragment
-import mihon.graphql.kitsu.type.LibraryEntryStatusEnum
-import mihon.graphql.kitsu.type.MangaSubtypeEnum
-import mihon.graphql.kitsu.type.ReleaseStatusEnum
+import kone.graphql.kitsu.KitsuFindLibMangaQuery
+import kone.graphql.kitsu.KitsuGetCurrentAccountQuery
+import kone.graphql.kitsu.KitsuGetMangaDetailsByIdQuery
+import kone.graphql.kitsu.KitsuGetMangaDetailsBySlugQuery
+import kone.graphql.kitsu.KitsuSearchMangaByTitleQuery
+import kone.graphql.kitsu.fragment.MangaFragment
+import kone.graphql.kitsu.type.LibraryEntryStatusEnum
+import kone.graphql.kitsu.type.MangaSubtypeEnum
+import kone.graphql.kitsu.type.ReleaseStatusEnum
 
 internal fun Track.toKitsuStatus() = when (this.status) {
     Kitsu.READING -> LibraryEntryStatusEnum.CURRENT

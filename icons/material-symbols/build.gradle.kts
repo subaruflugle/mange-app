@@ -1,16 +1,16 @@
-import mihon.gradle.tasks.GenerateVectorDrawablesTask
+import kone.gradle.tasks.GenerateVectorDrawablesTask
 
 plugins {
-    alias(mihonx.plugins.android.library)
-    alias(mihonx.plugins.compose)
+    alias(konex.plugins.android.library)
+    alias(konex.plugins.compose)
 
-    alias(mihonx.plugins.spotless)
+    alias(konex.plugins.spotless)
 
     alias(libs.plugins.valkyrie)
 }
 
 android {
-    namespace = "mihon.icons.materialsymbols"
+    namespace = "kone.icons.materialsymbols"
 }
 
 spotless {
@@ -22,7 +22,7 @@ spotless {
 }
 
 valkyrie {
-    packageName = "mihon.icons.materialsymbols"
+    packageName = "kone.icons.materialsymbols"
     generateAtSync = true
 
     imageVector {

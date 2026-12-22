@@ -1,12 +1,12 @@
-import mihon.gradle.Config
+import kone.gradle.Config
 
 plugins {
-    alias(mihonx.plugins.android.library)
-    alias(mihonx.plugins.spotless)
+    alias(konex.plugins.android.library)
+    alias(konex.plugins.spotless)
 }
 
 android {
-    namespace = "mihon.telemetry"
+    namespace = "kone.telemetry"
 
     sourceSets {
         getByName("main") {

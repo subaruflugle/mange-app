@@ -20,9 +20,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.launch
-import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.roundedfilled.Cancel
-import mihon.icons.materialsymbols.roundedfilled.Error
+import kone.icons.materialsymbols.MaterialSymbols
+import kone.icons.materialsymbols.roundedfilled.Cancel
+import kone.icons.materialsymbols.roundedfilled.Error
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 

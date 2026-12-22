@@ -1,19 +1,19 @@
 import com.android.build.api.variant.ApplicationVariant
 import com.android.build.api.variant.BuildConfigField
 import com.google.firebase.crashlytics.buildtools.gradle.CrashlyticsExtension
-import mihon.gradle.Config
-import mihon.gradle.getCurrentTime
-import mihon.gradle.getLatestCommitCount
-import mihon.gradle.getLatestCommitSha
-import mihon.gradle.getLatestCommitTime
-import mihon.gradle.tasks.ReplaceShortcutsPlaceholderTask
+import kone.gradle.Config
+import kone.gradle.getCurrentTime
+import kone.gradle.getLatestCommitCount
+import kone.gradle.getLatestCommitSha
+import kone.gradle.getLatestCommitTime
+import kone.gradle.tasks.ReplaceShortcutsPlaceholderTask
 import java.io.FileInputStream
 import java.util.Properties
 
 plugins {
-    alias(mihonx.plugins.android.application)
-    alias(mihonx.plugins.compose)
-    alias(mihonx.plugins.spotless)
+    alias(konex.plugins.android.application)
+    alias(konex.plugins.compose)
+    alias(konex.plugins.spotless)
 
     alias(libs.plugins.metro)
     alias(libs.plugins.aboutLibraries)
@@ -46,7 +46,7 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
-    if (System.getenv("MIHON_GITHUB_RELEASE").toBoolean()) {
+    if (System.getenv("KONE_GITHUB_RELEASE").toBoolean()) {
         signingConfigs {
             named("debug") {
                 storeFile = file(System.getenv("storeFile"))
@@ -336,9 +336,9 @@ dependencies {
 }
 
 apollo {
-    val schemaBasePath = "src/main/graphql/mihon/graphql"
+    val schemaBasePath = "src/main/graphql/kone/graphql"
     service("anilist") {
-        packageName.set("mihon.graphql.anilist")
+        packageName.set("kone.graphql.anilist")
         val srcDir = "$schemaBasePath/anilist"
         srcDir(file(srcDir))
 
@@ -352,7 +352,7 @@ apollo {
     }
 
     service("kitsu") {
-        packageName.set("mihon.graphql.kitsu")
+        packageName.set("kone.graphql.kitsu")
         val srcDir = "$schemaBasePath/kitsu"
         srcDir(file(srcDir))
         android.defaultConfig.versionCode
@@ -361,7 +361,7 @@ apollo {
             // Kitsu doesn't like requests without a UA
             headers.put(
                 "User-Agent",
-                "Mihon v${android.defaultConfig.versionName} (${android.defaultConfig.applicationId})",
+                "kone v${android.defaultConfig.versionName} (${android.defaultConfig.applicationId})",
             )
             endpointUrl.set("https://kitsu.app/api/graphql")
             schemaFile.set(file("$srcDir/kitsu.graphqls"))
@@ -375,12 +375,12 @@ apollo {
         mapScalar(
             "Map",
             "kotlin.collections.Map<String, Any?>",
-            "mihon.graphql.kitsu.adapter.KitsuMapAdapter",
+            "kone.graphql.kitsu.adapter.KitsuMapAdapter",
         )
     }
 
     service("shikimori") {
-        packageName.set("mihon.graphql.shikimori")
+        packageName.set("kone.graphql.shikimori")
         val srcDir = "$schemaBasePath/shikimori"
         srcDir(file(srcDir))
 
@@ -394,7 +394,7 @@ apollo {
     }
 
     service("suwayomi") {
-        packageName.set("mihon.graphql.suwayomi")
+        packageName.set("kone.graphql.suwayomi")
         val srcDir = "$schemaBasePath/suwayomi"
         srcDir(file(srcDir))
 

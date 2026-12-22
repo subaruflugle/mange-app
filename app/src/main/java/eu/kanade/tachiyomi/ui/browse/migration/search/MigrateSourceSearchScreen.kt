@@ -22,15 +22,15 @@ import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceViewModel
 import eu.kanade.tachiyomi.ui.browse.source.browse.SourceFilterDialog
 import eu.kanade.tachiyomi.ui.home.TabEvent
-import mihon.core.navigation.LocalNavigator
-import mihon.core.navigation.MangaRoute
-import mihon.core.navigation.MigrationListRoute
-import mihon.core.navigation.WebViewRoute
-import mihon.feature.migration.dialog.MigrateMangaDialog
-import mihon.feature.migration.list.MatchOverrideEvent
-import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.rounded.FilterList
-import mihon.presentation.core.util.collectAsLazyPagingItems
+import kone.core.navigation.LocalNavigator
+import kone.core.navigation.MangaRoute
+import kone.core.navigation.MigrationListRoute
+import kone.core.navigation.WebViewRoute
+import kone.feature.migration.dialog.MigrateMangaDialog
+import kone.feature.migration.list.MatchOverrideEvent
+import kone.icons.materialsymbols.MaterialSymbols
+import kone.icons.materialsymbols.rounded.FilterList
+import kone.presentation.core.util.collectAsLazyPagingItems
 import tachiyomi.core.common.Constants
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.i18n.MR
@@ -116,7 +116,7 @@ fun MigrateSourceSearchScreen(
                     ),
                 )
             },
-            onHelpClick = { uriHandler.openUri(Constants.URL_HELP) },
+            onHelpClick = { uriHandler.openUri(Constants.URL_WHATSAPP) },
             onLocalSourceHelpClick = { uriHandler.openUri(LocalSource.HELP_URL) },
             onMangaClick = openMigrateDialog,
             onMangaLongClick = { navigator.push(MangaRoute(it.id, true)) },

@@ -1,9 +1,9 @@
-import mihon.gradle.tasks.GenerateLocalesConfigTask
+import kone.gradle.tasks.GenerateLocalesConfigTask
 import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
 
 plugins {
-    alias(mihonx.plugins.kotlin.multiplatform)
-    alias(mihonx.plugins.spotless)
+    alias(konex.plugins.kotlin.multiplatform)
+    alias(konex.plugins.spotless)
 
     alias(libs.plugins.moko.resources)
 }

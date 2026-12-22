@@ -1,14 +1,14 @@
 plugins {
-    alias(mihonx.plugins.android.library)
-    alias(mihonx.plugins.compose)
+    alias(konex.plugins.android.library)
+    alias(konex.plugins.compose)
 
-    alias(mihonx.plugins.spotless)
+    alias(konex.plugins.spotless)
 
     alias(libs.plugins.valkyrie)
 }
 
 android {
-    namespace = "mihon.icons.simpleicons"
+    namespace = "kone.icons.simpleicons"
 }
 
 spotless {
@@ -20,7 +20,7 @@ spotless {
 }
 
 valkyrie {
-    packageName = "mihon.icons.simpleicons"
+    packageName = "kone.icons.simpleicons"
     generateAtSync = true
 
     imageVector {

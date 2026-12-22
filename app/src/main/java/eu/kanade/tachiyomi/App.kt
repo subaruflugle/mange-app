@@ -59,13 +59,13 @@ import kotlinx.coroutines.flow.onEach
 import logcat.AndroidLogcatLogger
 import logcat.LogPriority
 import logcat.LogcatLogger
-import mihon.app.di.AppGraph
-import mihon.app.di.injekt.MetroInjektRegistrar
-import mihon.core.metro.AppCoroutineScope
-import mihon.core.metro.GraphProvider
-import mihon.core.migration.Migration
-import mihon.core.migration.Migrator
-import mihon.telemetry.TelemetryConfig
+import kone.app.di.AppGraph
+import kone.app.di.injekt.MetroInjektRegistrar
+import kone.core.metro.AppCoroutineScope
+import kone.core.metro.GraphProvider
+import kone.core.migration.Migration
+import kone.core.migration.Migrator
+import kone.telemetry.TelemetryConfig
 import org.conscrypt.Conscrypt
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.preference.Preference
@@ -78,7 +78,7 @@ import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.InjektScope
 import java.security.Security
 import kotlin.concurrent.thread
-import mihon.icons.materialsymbols.R as MaterialSymbolsR
+import kone.icons.materialsymbols.R as MaterialSymbolsR
 
 class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factory, GraphProvider<AppGraph> {
 

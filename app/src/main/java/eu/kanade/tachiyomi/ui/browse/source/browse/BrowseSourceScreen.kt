@@ -40,18 +40,18 @@ import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceViewModel.Listing
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import mihon.core.navigation.CategoryRoute
-import mihon.core.navigation.LocalAssistUrl
-import mihon.core.navigation.LocalNavigator
-import mihon.core.navigation.MangaRoute
-import mihon.core.navigation.SourcePreferencesRoute
-import mihon.core.navigation.WebViewRoute
-import mihon.feature.migration.dialog.MigrateMangaDialog
-import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.rounded.FilterList
-import mihon.icons.materialsymbols.rounded.Verified
-import mihon.icons.materialsymbols.roundedfilled.Favorite
-import mihon.presentation.core.util.collectAsLazyPagingItems
+import kone.core.navigation.CategoryRoute
+import kone.core.navigation.LocalAssistUrl
+import kone.core.navigation.LocalNavigator
+import kone.core.navigation.MangaRoute
+import kone.core.navigation.SourcePreferencesRoute
+import kone.core.navigation.WebViewRoute
+import kone.feature.migration.dialog.MigrateMangaDialog
+import kone.icons.materialsymbols.MaterialSymbols
+import kone.icons.materialsymbols.rounded.FilterList
+import kone.icons.materialsymbols.rounded.Verified
+import kone.icons.materialsymbols.roundedfilled.Favorite
+import kone.presentation.core.util.collectAsLazyPagingItems
 import tachiyomi.core.common.Constants
 import tachiyomi.domain.source.model.StubSource
 import tachiyomi.i18n.MR
@@ -212,7 +212,7 @@ fun BrowseSourceScreen(
             snackbarHostState = snackbarHostState,
             contentPadding = paddingValues,
             onWebViewClick = onWebViewClick,
-            onHelpClick = { uriHandler.openUri(Constants.URL_HELP) },
+            onHelpClick = { uriHandler.openUri(Constants.URL_WHATSAPP) },
             onLocalSourceHelpClick = onHelpClick,
             onMangaClick = { navigator.push(MangaRoute(it.id, true)) },
             onMangaLongClick = { manga ->

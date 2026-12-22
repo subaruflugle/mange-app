@@ -4,8 +4,8 @@ import app.cash.sqldelight.ColumnAdapter
 import eu.kanade.tachiyomi.source.model.UpdateStrategy
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
-import mihon.core.common.extensions.toByteArray
-import mihon.core.common.extensions.toJsonObject
+import kone.core.common.extensions.toByteArray
+import kone.core.common.extensions.toJsonObject
 import tachiyomi.domain.chapter.model.ChapterStats
 import tachiyomi.domain.chapter.model.ChapterThumbnail
 import tachiyomi.domain.manga.model.ContentRating

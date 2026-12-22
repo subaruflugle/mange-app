@@ -15,10 +15,10 @@ import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.tachiyomi.data.backup.models.Backup
 import eu.kanade.tachiyomi.util.system.copyToClipboard
 import kotlinx.serialization.protobuf.schema.ProtoBufSchemaGenerator
-import mihon.core.navigation.BackupSchemaRoute
-import mihon.core.navigation.LocalNavigator
-import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.rounded.ContentCopy
+import kone.core.navigation.BackupSchemaRoute
+import kone.core.navigation.LocalNavigator
+import kone.icons.materialsymbols.MaterialSymbols
+import kone.icons.materialsymbols.rounded.ContentCopy
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource

@@ -25,13 +25,15 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
-import mihon.core.navigation.AboutRoute
-import mihon.core.navigation.CategoryRoute
-import mihon.core.navigation.DownloadQueueRoute
-import mihon.core.navigation.LocalNavigator
-import mihon.core.navigation.StatsRoute
-import mihon.core.navigation.SupportUsRoute
-import mihon.presentation.core.util.isTabletUi
+import kone.core.navigation.AboutRoute
+import kone.core.navigation.CategoryRoute
+import kone.core.navigation.CommunityAccountRoute
+import kone.core.navigation.DownloadQueueRoute
+import kone.core.navigation.KomaHistoryRoute
+import kone.core.navigation.LocalNavigator
+import kone.core.navigation.StatsRoute
+import kone.core.navigation.SupportUsRoute
+import kone.presentation.core.util.isTabletUi
 
 @Composable
 fun MoreTab() {
@@ -52,6 +54,8 @@ fun MoreTab() {
             navigator.openSettings(SettingsDataScreen, isTabletUi)
         },
         onClickSettings = { navigator.openSettings(twoPane = isTabletUi) },
+        onClickAccount = { navigator.push(CommunityAccountRoute) },
+        onClickKomaHistory = { navigator.push(KomaHistoryRoute) },
         onClickSupport = { navigator.push(SupportUsRoute) },
         onClickAbout = { navigator.openSettings(AboutRoute, isTabletUi) },
     )

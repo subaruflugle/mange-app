@@ -7,7 +7,7 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.number
 import kotlinx.datetime.toLocalDateTime
-import mihon.domain.manga.model.toSManga
+import kone.domain.manga.model.toSManga
 import tachiyomi.core.common.preference.TriState
 import tachiyomi.core.metadata.comicinfo.ComicInfo
 import tachiyomi.core.metadata.comicinfo.ComicInfoPublishingStatus
@@ -94,7 +94,7 @@ fun getComicInfo(
             ComicInfoPublishingStatus.toComicInfoValue(manga.status.code.toLong()),
         ),
         categories = categories?.let { ComicInfo.CategoriesTachiyomi(it.joinToString()) },
-        source = ComicInfo.SourceMihon(sourceName),
+        source = ComicInfo.SourceKone(sourceName),
         inker = null,
         colorist = null,
         letterer = null,
