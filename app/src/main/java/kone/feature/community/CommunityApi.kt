@@ -303,7 +303,7 @@ class CommunityApi(
     }
 
     private suspend fun imageAnswer(request: Request): Profile = withContext(Dispatchers.IO) {
-        client.newCall(request).await().use { response ->
+        networkHelper.client.newCall(request).await().use { response ->
             val text = response.body.string()
             val json = runCatching { parser.parseToJsonElement(text).jsonObject }.getOrNull() ?: JsonObject(emptyMap())
             if (!response.isSuccessful) {
@@ -411,7 +411,7 @@ class CommunityApi(
             }
             .build()
 
-        networkHelper.client.newCall(request).await().use { response ->
+        client.newCall(request).await().use { response ->
             val text = response.body.string()
             val json = runCatching { parser.parseToJsonElement(text).jsonObject }.getOrNull() ?: JsonObject(emptyMap())
             if (response.code == 401 && authenticated) {
