@@ -114,6 +114,7 @@ import eu.kanade.tachiyomi.util.system.toast
 import eu.kanade.tachiyomi.util.view.setComposeContent
 import kone.app.di.AppGraph
 import kone.core.metro.metroGraph
+import kone.feature.community.CommunityRatingDialog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -160,6 +161,9 @@ class ReaderActivity : BaseActivity() {
     private var assistUrl: String? = null
 
     private var menuToggleToast: Toast? = null
+
+    /** The rating dialog over the reader; it has no screen of its own to navigate to. */
+    private var showRating by mutableStateOf(false)
     private var readingModeToast: Toast? = null
     private val displayRefreshHost by lazy { DisplayRefreshHost(readerPreferences) }
     private val navigationOverlayState = ReaderNavigationOverlayState()
@@ -701,6 +705,7 @@ class ReaderActivity : BaseActivity() {
             onOpenInWebView = ::openChapterInWebView.takeIf { isHttpSource },
             onOpenInBrowser = ::openChapterInBrowser.takeIf { isHttpSource },
             onShare = ::shareChapter.takeIf { isHttpSource },
+            onRate = { showRating = true }.takeIf { state.manga != null },
 
             chapterNavigatorType = if (!verticalNavigator) {
                 if (readingMode == ReadingMode.RIGHT_TO_LEFT) {
@@ -751,6 +756,16 @@ class ReaderActivity : BaseActivity() {
             },
             onClickSettings = viewModel::openSettingsDialog,
         )
+
+        val manga = state.manga
+        if (showRating && manga != null) {
+            CommunityRatingDialog(
+                title = manga.title,
+                cover = manga.thumbnailUrl,
+                key = manga.url,
+                onDismiss = { showRating = false },
+            )
+        }
     }
 
     /**
