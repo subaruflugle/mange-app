@@ -111,7 +111,10 @@ class HistoryViewModel(
 
     private suspend fun List<HistoryWithRelations>.toHistoryUiModels(): List<HistoryUiModel> {
         // The row says which chapter was last read and where in it, which the history view does not carry
-        val chapters = chapterRepository.getChaptersByMangaIds(map { it.mangaId }.distinct()).associateBy { it.id }
+        val chapters = chapterRepository.getChaptersByMangaIds(map { it.mangaId }.distinct())
+            .values
+            .flatten()
+            .associateBy { it.id }
         return map { history ->
             val chapter = chapters[history.chapterId]
             HistoryUiModel.Item(history, chapter?.name, chapter?.lastPageRead ?: -1)
