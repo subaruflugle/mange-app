@@ -61,6 +61,9 @@ import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
+import java.text.DateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * The account screen: signing in, creating an account, and the account itself once signed in - its picture, its
@@ -127,6 +130,8 @@ fun CommunityAccountScreen(isGate: Boolean = false) {
                 Button(onClick = viewModel::sync, enabled = !state.isLoading) {
                     Text(text = stringResource(MR.strings.community_sync))
                 }
+                // What the account actually answered: a sync that saved nothing must not look like one that did
+                state.backup?.let { Text(text = backupText(it), style = MaterialTheme.typography.bodySmall) }
                 if (state.account?.isAdmin == true) {
                     OutlinedButton(onClick = { navigator.push(CommunityAdminRoute) }) {
                         Text(text = stringResource(MR.strings.community_admin_panel))
@@ -341,12 +346,27 @@ internal fun subscriptionText(account: Account): String {
 
 private const val TELEGRAM_URL = "https://t.me/MotgerNot"
 
+/** The last copy the account took, or the reason the last attempt did not take one. */
+@Composable
+private fun backupText(last: AccountBackupState.Last): String {
+    if (!last.hasSaved) return stringResource(MR.strings.community_sync_never)
+    val savedAt = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(last.savedAt))
+    val saved = stringResource(MR.strings.community_sync_last, savedAt, megabytes(last.bytes))
+    if (last.lastSucceeded) return saved
+    val failure = last.result.ifBlank { stringResource(MR.strings.community_error) }
+    return saved + " · " + stringResource(MR.strings.community_sync_failed, failure)
+}
+
+/** A backup's size as a person reads it, in megabytes to one decimal. */
+internal fun megabytes(bytes: Long): String = String.format(Locale.ROOT, "%.1f MB", bytes / 1_000_000.0)
+
 @Inject
 @ViewModelKey
 @ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
 class CommunityAccountViewModel(
     private val api: CommunityApi,
     private val sync: CommunitySync,
+    private val backupState: AccountBackupState,
 ) : ViewModel() {
 
     val username = api.username
@@ -356,7 +376,7 @@ class CommunityAccountViewModel(
     }
 
     val state: StateFlow<State>
-        field = MutableStateFlow(State())
+        field = MutableStateFlow(State(backup = backupState.last))
 
     fun signIn(username: String, password: String) = authenticate { api.signIn(username, password) }
 
@@ -380,7 +400,7 @@ class CommunityAccountViewModel(
                 logcat(LogPriority.ERROR, e)
                 e.message.orEmpty()
             }
-            state.update { it.copy(isLoading = false, message = message) }
+            state.update { it.copy(isLoading = false, message = message, backup = backupState.last) }
         }
     }
 
@@ -464,6 +484,7 @@ class CommunityAccountViewModel(
         val isLoading: Boolean = false,
         val error: String? = null,
         val message: String? = null,
+        val backup: AccountBackupState.Last? = null,
         val account: Account? = null,
         val profile: Profile? = null,
         val avatarUrl: String? = null,

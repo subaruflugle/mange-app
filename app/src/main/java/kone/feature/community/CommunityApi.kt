@@ -19,6 +19,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import tachiyomi.core.common.preference.Preference
@@ -360,14 +361,26 @@ class CommunityApi(
     suspend fun savedProgress(): ByteArray? = savedBlob(PROGRESS_PATH)
 
     private suspend fun savedBlob(path: String): ByteArray? {
-        val saved = call("GET", path)["data"]?.jsonPrimitive?.contentOrNull
+        val saved = call("GET", path, client = backupClient)["data"]?.jsonPrimitive?.contentOrNull
         if (saved.isNullOrEmpty()) return null
         return withContext(Dispatchers.Default) { Base64.decode(saved, Base64.NO_WRAP) }
     }
 
     suspend fun saveBackup(backup: ByteArray) {
         val encoded = withContext(Dispatchers.Default) { Base64.encodeToString(backup, Base64.NO_WRAP) }
-        call("PUT", BACKUP_PATH, buildJsonObject { put("data", encoded) })
+        call("PUT", BACKUP_PATH, buildJsonObject { put("data", encoded) }, client = backupClient)
+    }
+
+    /**
+     * The backup goes up as one request, base64 and a third bigger than the file, so on a slow connection it
+     * needs longer than the client's two-minute call timeout or the copy never reaches the account.
+     */
+    private val backupClient by lazy {
+        networkHelper.client.newBuilder()
+            .writeTimeout(BACKUP_TIMEOUT_MINUTES, TimeUnit.MINUTES)
+            .readTimeout(BACKUP_TIMEOUT_MINUTES, TimeUnit.MINUTES)
+            .callTimeout(BACKUP_TIMEOUT_MINUTES, TimeUnit.MINUTES)
+            .build()
     }
 
     /** The assistant answers in one long call, so it cannot share the client's short read timeout. */
@@ -385,6 +398,7 @@ class CommunityApi(
         path: String,
         body: JsonObject? = null,
         authenticated: Boolean = true,
+        client: OkHttpClient = networkHelper.client,
     ): JsonObject = withContext(Dispatchers.IO) {
         val request = Request.Builder()
             .url(SERVER_URL + path)
@@ -397,7 +411,7 @@ class CommunityApi(
             }
             .build()
 
-        networkHelper.client.newCall(request).await().use { response ->
+        client.newCall(request).await().use { response ->
             val text = response.body.string()
             val json = runCatching { parser.parseToJsonElement(text).jsonObject }.getOrNull() ?: JsonObject(emptyMap())
             if (response.code == 401 && authenticated) {
@@ -416,6 +430,7 @@ class CommunityApi(
         const val SOURCE_NAME = "kone"
         const val BACKUP_PATH = "/api/backup/tachibk"
         const val PROGRESS_PATH = "/api/progress"
+        const val BACKUP_TIMEOUT_MINUTES = 5L
         const val HISTORY_PAGE_MAX = 100
         const val MAX_HISTORY_PAGES = 20
         const val MAX_KEY_LENGTH = 512

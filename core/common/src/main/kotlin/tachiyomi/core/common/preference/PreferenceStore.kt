@@ -1,6 +1,14 @@
 package tachiyomi.core.common.preference
 
+import kotlinx.coroutines.flow.Flow
+
 interface PreferenceStore {
+
+    /**
+     * A change to any setting someone chose, for work that keeps a copy of them somewhere else. The account's
+     * own token and the app's internal state are not settings, so they do not appear here.
+     */
+    fun changes(): Flow<Unit>
 
     fun getString(key: String, defaultValue: String = ""): Preference<String>
 
