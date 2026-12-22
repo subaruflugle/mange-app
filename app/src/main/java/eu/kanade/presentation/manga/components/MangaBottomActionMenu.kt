@@ -46,10 +46,6 @@ import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.components.DownloadDropdownMenu
 import eu.kanade.presentation.components.DropdownMenu
 import eu.kanade.presentation.manga.DownloadAction
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
 import kone.icons.custommaterialsymbols.CustomMaterialSymbols
 import kone.icons.custommaterialsymbols.rounded.DonePrevious
 import kone.icons.materialsymbols.MaterialSymbols
@@ -62,6 +58,10 @@ import kone.icons.materialsymbols.rounded.Download
 import kone.icons.materialsymbols.rounded.MoreVert
 import kone.icons.materialsymbols.rounded.RemoveDone
 import kone.icons.materialsymbols.rounded.SwapCalls
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import kotlin.time.Duration.Companion.seconds

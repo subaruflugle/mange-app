@@ -1,9 +1,9 @@
 package kone.domain.extension.interactor
 
 import dev.zacsweers.metro.Inject
-import kotlinx.coroutines.flow.Flow
 import kone.domain.extension.model.ExtensionStore
 import kone.domain.extension.repository.ExtensionStoreRepository
+import kotlinx.coroutines.flow.Flow
 
 @Inject
 class GetExtensionStores(

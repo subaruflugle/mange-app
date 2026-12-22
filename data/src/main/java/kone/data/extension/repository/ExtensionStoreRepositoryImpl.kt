@@ -7,6 +7,10 @@ import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.extension.model.Extension
+import kone.core.metro.AppCoroutineScope
+import kone.data.extension.service.ExtensionStoreService
+import kone.domain.extension.model.ExtensionStore
+import kone.domain.extension.repository.ExtensionStoreRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -18,10 +22,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.supervisorScope
 import logcat.LogPriority
-import kone.core.metro.AppCoroutineScope
-import kone.data.extension.service.ExtensionStoreService
-import kone.domain.extension.model.ExtensionStore
-import kone.domain.extension.repository.ExtensionStoreRepository
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.data.Database
 import tachiyomi.data.subscribeToList

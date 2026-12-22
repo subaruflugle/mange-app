@@ -32,7 +32,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import eu.kanade.tachiyomi.data.download.model.Download
-import me.saket.swipe.SwipeableActionsBox
 import kone.icons.materialsymbols.MaterialSymbols
 import kone.icons.materialsymbols.rounded.BookmarkAdd
 import kone.icons.materialsymbols.rounded.BookmarkRemove
@@ -43,6 +42,7 @@ import kone.icons.materialsymbols.rounded.FileDownloadOff
 import kone.icons.materialsymbols.rounded.RemoveDone
 import kone.icons.materialsymbols.roundedfilled.Bookmark
 import kone.icons.materialsymbols.roundedfilled.Circle
+import me.saket.swipe.SwipeableActionsBox
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.DISABLED_ALPHA

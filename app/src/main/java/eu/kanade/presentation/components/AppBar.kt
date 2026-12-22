@@ -53,12 +53,12 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.flow.drop
 import kone.icons.materialsymbols.MaterialSymbols
 import kone.icons.materialsymbols.automirroredrounded.ArrowBack
 import kone.icons.materialsymbols.rounded.Close
 import kone.icons.materialsymbols.rounded.MoreVert
 import kone.icons.materialsymbols.rounded.Search
+import kotlinx.coroutines.flow.drop
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.clearFocusOnSoftKeyboardHide

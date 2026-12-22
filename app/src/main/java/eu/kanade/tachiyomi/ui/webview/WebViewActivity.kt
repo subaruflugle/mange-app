@@ -10,9 +10,9 @@ import androidx.core.net.toUri
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.base.activity.BaseActivity
 import eu.kanade.tachiyomi.util.view.setComposeContent
-import kotlinx.serialization.json.Json
 import kone.core.navigation.LocalAssistUrl
 import kone.core.navigation.WebViewRoute
+import kotlinx.serialization.json.Json
 
 class WebViewActivity : BaseActivity() {
 

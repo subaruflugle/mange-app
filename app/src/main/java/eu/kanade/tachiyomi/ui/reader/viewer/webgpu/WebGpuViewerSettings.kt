@@ -52,9 +52,6 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderSettingsViewModel
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import eu.kanade.tachiyomi.util.system.launchOrToast
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
-import logcat.LogPriority
 import kone.icons.materialsymbols.MaterialSymbols
 import kone.icons.materialsymbols.rounded.Add
 import kone.icons.materialsymbols.rounded.Delete
@@ -62,6 +59,9 @@ import kone.icons.materialsymbols.rounded.DragHandle
 import kone.icons.materialsymbols.rounded.KeyboardArrowDown
 import kone.icons.materialsymbols.rounded.KeyboardArrowUp
 import kone.icons.materialsymbols.rounded.Refresh
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import logcat.LogPriority
 import sh.calvin.reorderable.ReorderableColumn
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.util.system.logcat

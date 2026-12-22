@@ -13,6 +13,11 @@ import dev.zacsweers.metrox.viewmodel.ManualViewModelAssistedFactoryKey
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.getNameForMangaInfo
+import kone.domain.migration.usecases.MigrateMangaUseCase
+import kone.domain.source.interactor.UpdateMangaFromRemote
+import kone.feature.migration.list.models.MigratingManga
+import kone.feature.migration.list.models.MigratingManga.SearchResult
+import kone.feature.migration.list.search.SmartSourceSearchEngine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -32,11 +37,6 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
-import kone.domain.migration.usecases.MigrateMangaUseCase
-import kone.domain.source.interactor.UpdateMangaFromRemote
-import kone.feature.migration.list.models.MigratingManga
-import kone.feature.migration.list.models.MigratingManga.SearchResult
-import kone.feature.migration.list.search.SmartSourceSearchEngine
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.interactor.GetChapterSummaryByMangaId
 import tachiyomi.domain.manga.interactor.GetManga

@@ -13,6 +13,10 @@ import eu.kanade.tachiyomi.extension.util.ExtensionInstallReceiver
 import eu.kanade.tachiyomi.extension.util.ExtensionInstaller
 import eu.kanade.tachiyomi.extension.util.ExtensionLoader
 import eu.kanade.tachiyomi.util.system.toast
+import kone.core.metro.AppCoroutineScope
+import kone.domain.extension.interactor.UpdateExtensionStores
+import kone.domain.extension.model.ExtensionStore
+import kone.domain.extension.repository.ExtensionStoreRepository
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,10 +38,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
-import kone.core.metro.AppCoroutineScope
-import kone.domain.extension.interactor.UpdateExtensionStores
-import kone.domain.extension.model.ExtensionStore
-import kone.domain.extension.repository.ExtensionStoreRepository
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.source.model.StubSource
 import tachiyomi.i18n.MR

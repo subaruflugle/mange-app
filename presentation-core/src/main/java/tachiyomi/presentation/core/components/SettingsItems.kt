@@ -50,13 +50,13 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import dev.icerock.moko.resources.StringResource
-import kotlinx.coroutines.flow.drop
 import kone.icons.materialsymbols.MaterialSymbols
 import kone.icons.materialsymbols.rounded.ArrowDownward
 import kone.icons.materialsymbols.rounded.ArrowUpward
 import kone.icons.materialsymbols.rounded.CheckBoxOutlineBlank
 import kone.icons.materialsymbols.roundedfilled.CheckBox
 import kone.icons.materialsymbols.roundedfilled.DisabledByDefault
+import kotlinx.coroutines.flow.drop
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.TriState
 import tachiyomi.core.common.preference.toggle

@@ -31,12 +31,12 @@ import eu.kanade.tachiyomi.ui.home.TopLevelRoute
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import eu.kanade.tachiyomi.util.system.workManager
-import kotlinx.coroutines.launch
 import kone.core.navigation.CategoryRoute
 import kone.core.navigation.GlobalSearchRoute
 import kone.core.navigation.LocalNavigator
 import kone.core.navigation.MangaRoute
 import kone.core.navigation.MigrationConfigRoute
+import kotlinx.coroutines.launch
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.library.model.LibraryManga

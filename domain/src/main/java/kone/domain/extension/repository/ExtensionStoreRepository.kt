@@ -1,8 +1,8 @@
 package kone.domain.extension.repository
 
 import eu.kanade.tachiyomi.extension.model.Extension
-import kotlinx.coroutines.flow.Flow
 import kone.domain.extension.model.ExtensionStore
+import kotlinx.coroutines.flow.Flow
 
 interface ExtensionStoreRepository {
     suspend fun insert(indexUrl: String): Result<Unit>

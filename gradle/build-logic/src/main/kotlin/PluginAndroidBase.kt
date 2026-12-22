@@ -6,8 +6,8 @@ import kone.gradle.configurations.configureKotlin
 import kone.gradle.extensions.android
 import kone.gradle.extensions.configureTest
 import kone.gradle.extensions.coreLibraryDesugaring
-import kone.gradle.extensions.libs
 import kone.gradle.extensions.konex
+import kone.gradle.extensions.libs
 import kone.gradle.extensions.release
 import org.gradle.api.Plugin
 import org.gradle.api.Project

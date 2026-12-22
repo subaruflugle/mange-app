@@ -74,8 +74,6 @@ import eu.kanade.presentation.components.DropdownMenu
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.util.system.copyToClipboard
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.daysUntil
 import kone.app.di.appGraph
 import kone.icons.materialsymbols.MaterialSymbols
 import kone.icons.materialsymbols.rounded.AttachMoney
@@ -95,6 +93,8 @@ import kone.icons.materialsymbols.roundedfilled.Brush
 import kone.icons.materialsymbols.roundedfilled.Favorite
 import kone.icons.materialsymbols.roundedfilled.Pause
 import kone.icons.materialsymbols.roundedfilled.Warning
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.daysUntil
 import org.intellij.markdown.MarkdownElementTypes
 import org.intellij.markdown.MarkdownTokenTypes
 import org.intellij.markdown.ast.findChildOfType

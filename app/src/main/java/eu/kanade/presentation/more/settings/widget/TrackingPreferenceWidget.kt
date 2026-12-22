@@ -24,11 +24,11 @@ import eu.kanade.presentation.more.settings.LocalPreferenceHighlighted
 import eu.kanade.presentation.track.components.TrackLogoIcon
 import eu.kanade.tachiyomi.data.track.EnhancedTracker
 import eu.kanade.tachiyomi.data.track.Tracker
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kone.icons.materialsymbols.MaterialSymbols
 import kone.icons.materialsymbols.rounded.Check
 import kone.icons.materialsymbols.rounded.Refresh
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 

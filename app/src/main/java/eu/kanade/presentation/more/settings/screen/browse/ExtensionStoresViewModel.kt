@@ -9,6 +9,11 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import eu.kanade.tachiyomi.extension.ExtensionManager
+import kone.domain.extension.interactor.AddExtensionStore
+import kone.domain.extension.interactor.GetExtensionStores
+import kone.domain.extension.interactor.RemoveExtensionStore
+import kone.domain.extension.interactor.UpdateExtensionStores
+import kone.domain.extension.model.ExtensionStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -19,11 +24,6 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kone.domain.extension.interactor.AddExtensionStore
-import kone.domain.extension.interactor.GetExtensionStores
-import kone.domain.extension.interactor.RemoveExtensionStore
-import kone.domain.extension.interactor.UpdateExtensionStores
-import kone.domain.extension.model.ExtensionStore
 import kotlin.time.Duration.Companion.seconds
 
 @Inject

@@ -38,8 +38,6 @@ import eu.kanade.presentation.category.components.ChangeCategoryDialog
 import eu.kanade.presentation.manga.DuplicateMangaDialog
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceViewModel.Listing
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kone.core.navigation.CategoryRoute
 import kone.core.navigation.LocalAssistUrl
 import kone.core.navigation.LocalNavigator
@@ -52,6 +50,8 @@ import kone.icons.materialsymbols.rounded.FilterList
 import kone.icons.materialsymbols.rounded.Verified
 import kone.icons.materialsymbols.roundedfilled.Favorite
 import kone.presentation.core.util.collectAsLazyPagingItems
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import tachiyomi.core.common.Constants
 import tachiyomi.domain.source.model.StubSource
 import tachiyomi.i18n.MR

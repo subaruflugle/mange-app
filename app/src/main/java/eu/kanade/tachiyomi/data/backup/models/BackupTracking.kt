@@ -1,9 +1,9 @@
 package eu.kanade.tachiyomi.data.backup.models
 
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.protobuf.ProtoNumber
 import kone.core.common.extensions.toEpochMillisOrZero
 import kone.core.common.extensions.toInstantOrNull
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.protobuf.ProtoNumber
 import tachiyomi.domain.track.model.Track
 
 @Serializable

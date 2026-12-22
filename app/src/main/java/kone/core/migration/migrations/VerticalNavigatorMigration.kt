@@ -5,10 +5,10 @@ import dev.zacsweers.metro.ContributesIntoSet
 import dev.zacsweers.metro.Inject
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kone.core.migration.Migration
 import kone.core.migration.MigrationContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import tachiyomi.core.common.preference.PreferenceStore
 
 @Inject

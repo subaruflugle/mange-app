@@ -1,8 +1,8 @@
 package eu.kanade.tachiyomi.data.backup.models
 
+import kone.domain.extension.model.ExtensionStore
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.protobuf.ProtoNumber
-import kone.domain.extension.model.ExtensionStore
 
 @Serializable
 class BackupExtensionStore(

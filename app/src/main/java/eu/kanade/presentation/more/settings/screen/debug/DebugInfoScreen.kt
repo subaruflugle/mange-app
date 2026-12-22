@@ -20,8 +20,6 @@ import eu.kanade.presentation.util.rememberIs24HourSystem
 import eu.kanade.tachiyomi.util.system.DeviceUtil
 import eu.kanade.tachiyomi.util.system.WebViewUtil
 import eu.kanade.tachiyomi.util.system.copyToClipboard
-import kotlinx.coroutines.guava.await
-import kotlinx.coroutines.launch
 import kone.app.di.appGraph
 import kone.core.common.FeatureFlags
 import kone.core.navigation.BackupSchemaRoute
@@ -29,6 +27,8 @@ import kone.core.navigation.LocalNavigator
 import kone.core.navigation.WorkerInfoRoute
 import kone.icons.materialsymbols.MaterialSymbols
 import kone.icons.materialsymbols.rounded.Autorenew
+import kotlinx.coroutines.guava.await
+import kotlinx.coroutines.launch
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.util.collectAsState
 

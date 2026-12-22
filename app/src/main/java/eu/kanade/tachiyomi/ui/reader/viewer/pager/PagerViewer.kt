@@ -30,9 +30,9 @@ import eu.kanade.tachiyomi.ui.reader.viewer.Viewer
 import eu.kanade.tachiyomi.ui.reader.viewer.collectChanges
 import eu.kanade.tachiyomi.ui.reader.viewer.mouseWheelInput
 import eu.kanade.tachiyomi.ui.reader.viewer.position
+import kone.app.di.appGraph
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
-import kone.app.di.appGraph
 import tachiyomi.core.common.util.system.logcat
 import kotlin.math.min
 

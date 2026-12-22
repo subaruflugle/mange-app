@@ -1,12 +1,12 @@
 package kone.data.extension.model
 
 import android.annotation.SuppressLint
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.JsonNames
-import kotlinx.serialization.protobuf.ProtoNumber
 import kone.data.extension.model.NetworkExtensionStore.ContentWarning
 import kone.data.extension.model.NetworkExtensionStore.ExtensionList
 import kone.domain.extension.model.ExtensionStore
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonNames
+import kotlinx.serialization.protobuf.ProtoNumber
 import tachiyomi.domain.source.model.legacyLangOf
 import eu.kanade.tachiyomi.extension.model.Extension as TachiyomiExtension
 import kone.domain.extension.model.ContentWarning as DomainContentWarning

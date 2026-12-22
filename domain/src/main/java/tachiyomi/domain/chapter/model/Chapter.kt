@@ -1,7 +1,7 @@
 package tachiyomi.domain.chapter.model
 
-import kotlinx.serialization.json.JsonObject
 import kone.core.common.extensions.EMPTY
+import kotlinx.serialization.json.JsonObject
 import tachiyomi.domain.chapter.service.ChapterRecognition
 import kotlin.time.Instant
 

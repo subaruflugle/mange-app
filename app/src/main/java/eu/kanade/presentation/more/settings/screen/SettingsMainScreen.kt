@@ -28,7 +28,6 @@ import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.more.settings.screen.about.getVersionName
 import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
-import kotlinx.serialization.Serializable
 import kone.core.navigation.AboutRoute
 import kone.core.navigation.LocalNavigator
 import kone.core.navigation.Navigator
@@ -46,6 +45,7 @@ import kone.icons.materialsymbols.rounded.Security
 import kone.icons.materialsymbols.rounded.Storage
 import kone.icons.materialsymbols.rounded.Sync
 import kone.presentation.core.util.isTabletUi
+import kotlinx.serialization.Serializable
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource

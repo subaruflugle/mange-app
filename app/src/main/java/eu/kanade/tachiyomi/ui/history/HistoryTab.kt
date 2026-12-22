@@ -18,11 +18,11 @@ import eu.kanade.presentation.manga.DuplicateMangaDialog
 import eu.kanade.tachiyomi.ui.home.TopLevelRoute
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
-import kotlinx.coroutines.flow.collectLatest
 import kone.core.navigation.CategoryRoute
 import kone.core.navigation.LocalNavigator
 import kone.core.navigation.MangaRoute
 import kone.feature.migration.dialog.MigrateMangaDialog
+import kotlinx.coroutines.flow.collectLatest
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.i18n.MR

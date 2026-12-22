@@ -9,11 +9,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.fragment.app.FragmentActivity
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.tachiyomi.util.system.AuthenticatorUtil.authenticate
-import kotlinx.serialization.Serializable
 import kone.app.di.appGraph
 import kone.core.navigation.ExtensionStoresRoute
 import kone.core.navigation.LocalNavigator
 import kone.domain.extension.model.ContentWarning
+import kotlinx.serialization.Serializable
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.domain.manga.model.ContentRating
 import tachiyomi.i18n.MR

@@ -43,9 +43,6 @@ import eu.kanade.tachiyomi.ui.library.LibrarySearchEvent
 import eu.kanade.tachiyomi.ui.library.LibraryTab
 import eu.kanade.tachiyomi.ui.more.MoreTab
 import eu.kanade.tachiyomi.ui.updates.UpdatesTab
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.combine
-import kotlinx.serialization.Serializable
 import kone.app.di.appGraph
 import kone.core.navigation.DownloadQueueRoute
 import kone.core.navigation.LocalNavigator
@@ -56,6 +53,9 @@ import kone.core.navigation.predictiveBackPop
 import kone.core.navigation.rememberNavigator
 import kone.core.navigation.rememberPredictiveBackNavEntryDecorator
 import kone.presentation.core.util.isTabletUi
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.serialization.Serializable
 import soup.compose.material.motion.animation.materialFadeThroughIn
 import soup.compose.material.motion.animation.materialFadeThroughOut
 import tachiyomi.i18n.MR

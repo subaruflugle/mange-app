@@ -39,6 +39,11 @@ import eu.kanade.presentation.browse.components.SourceIcon
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.tachiyomi.util.system.toast
+import kone.core.metro.AppCoroutineScope
+import kone.core.navigation.LocalNavigator
+import kone.icons.materialsymbols.MaterialSymbols
+import kone.icons.materialsymbols.rounded.FlipToBack
+import kone.icons.materialsymbols.rounded.SelectAll
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,11 +51,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kone.core.metro.AppCoroutineScope
-import kone.core.navigation.LocalNavigator
-import kone.icons.materialsymbols.MaterialSymbols
-import kone.icons.materialsymbols.rounded.FlipToBack
-import kone.icons.materialsymbols.rounded.SelectAll
 import tachiyomi.domain.history.repository.HistoryRepository
 import tachiyomi.domain.manga.repository.MangaRepository
 import tachiyomi.domain.source.interactor.GetSourcesWithNonLibraryManga

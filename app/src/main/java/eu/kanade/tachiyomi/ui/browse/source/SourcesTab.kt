@@ -9,8 +9,6 @@ import eu.kanade.presentation.browse.SourceOptionsDialog
 import eu.kanade.presentation.browse.SourcesScreen
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.TabContent
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.launch
 import kone.core.navigation.BrowseSourceRoute
 import kone.core.navigation.GlobalSearchRoute
 import kone.core.navigation.LocalNavigator
@@ -18,6 +16,8 @@ import kone.core.navigation.SourcesFilterRoute
 import kone.icons.materialsymbols.MaterialSymbols
 import kone.icons.materialsymbols.rounded.FilterList
 import kone.icons.materialsymbols.rounded.TravelExplore
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 

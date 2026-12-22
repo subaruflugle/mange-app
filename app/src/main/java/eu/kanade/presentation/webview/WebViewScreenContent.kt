@@ -47,13 +47,13 @@ import eu.kanade.tachiyomi.util.system.getHtml
 import eu.kanade.tachiyomi.util.system.setDefaultSettings
 import eu.kanade.tachiyomi.util.system.setUserAgent
 import eu.kanade.tachiyomi.util.system.toast
-import kotlinx.coroutines.launch
-import logcat.LogPriority
 import kone.icons.materialsymbols.MaterialSymbols
 import kone.icons.materialsymbols.automirroredrounded.ArrowBack
 import kone.icons.materialsymbols.automirroredrounded.ArrowForward
 import kone.icons.materialsymbols.rounded.Close
 import kone.icons.materialsymbols.rounded.TabClose
+import kotlinx.coroutines.launch
+import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold

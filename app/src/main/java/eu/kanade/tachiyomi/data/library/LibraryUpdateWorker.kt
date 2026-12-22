@@ -29,6 +29,11 @@ import eu.kanade.tachiyomi.util.system.isConnectedToWifi
 import eu.kanade.tachiyomi.util.system.isRunning
 import eu.kanade.tachiyomi.util.system.setForegroundSafely
 import eu.kanade.tachiyomi.util.system.workManager
+import kone.app.di.AppGraph
+import kone.app.di.appGraph
+import kone.core.metro.metroGraph
+import kone.domain.chapter.interactor.FilterChaptersForDownload
+import kone.domain.source.interactor.UpdateMangaFromRemote
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -42,11 +47,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import logcat.LogPriority
-import kone.app.di.AppGraph
-import kone.app.di.appGraph
-import kone.core.metro.metroGraph
-import kone.domain.chapter.interactor.FilterChaptersForDownload
-import kone.domain.source.interactor.UpdateMangaFromRemote
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.preference.getAndSet
 import tachiyomi.core.common.util.system.logcat

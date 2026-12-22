@@ -1,9 +1,9 @@
 package kone.data.extension.model
 
 import android.annotation.SuppressLint
+import kone.domain.extension.model.ExtensionStore
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import kone.domain.extension.model.ExtensionStore
 
 @SuppressLint("UnsafeOptInUsageError")
 @Serializable

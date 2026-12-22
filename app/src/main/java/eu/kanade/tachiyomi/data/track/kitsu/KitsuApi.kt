@@ -13,9 +13,6 @@ import eu.kanade.tachiyomi.network.awaitSuccess
 import eu.kanade.tachiyomi.network.dataOrElse
 import eu.kanade.tachiyomi.network.interceptor.rateLimit
 import eu.kanade.tachiyomi.network.parseAs
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
 import kone.graphql.kitsu.KitsuAddLibMangaMutation
 import kone.graphql.kitsu.KitsuDeleteLibEntryMutation
 import kone.graphql.kitsu.KitsuFindLibMangaQuery
@@ -25,6 +22,9 @@ import kone.graphql.kitsu.KitsuGetMangaDetailsBySlugQuery
 import kone.graphql.kitsu.KitsuSearchMangaByTitleQuery
 import kone.graphql.kitsu.KitsuUpdateLibMangaMutation
 import kone.graphql.kitsu.type.MangaSubtypeEnum
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.RequestBody

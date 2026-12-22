@@ -7,6 +7,11 @@ import eu.kanade.tachiyomi.extension.model.Extension
 import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.network.awaitSuccess
+import kone.data.extension.model.NetworkExtensionStore
+import kone.data.extension.model.NetworkLegacyExtension
+import kone.data.extension.model.NetworkLegacyExtensionRepo
+import kone.data.extension.model.toAvailableExtensions
+import kone.domain.extension.model.ExtensionStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.decodeFromByteArray
@@ -14,11 +19,6 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.okio.decodeFromBufferedSource
 import kotlinx.serialization.protobuf.ProtoBuf
 import logcat.LogPriority
-import kone.data.extension.model.NetworkExtensionStore
-import kone.data.extension.model.NetworkLegacyExtension
-import kone.data.extension.model.NetworkLegacyExtensionRepo
-import kone.data.extension.model.toAvailableExtensions
-import kone.domain.extension.model.ExtensionStore
 import okio.BufferedSource
 import okio.buffer
 import okio.gzip

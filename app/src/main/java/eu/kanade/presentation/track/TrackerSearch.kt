@@ -70,12 +70,12 @@ import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.theme.TachiyomiPreviewTheme
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import eu.kanade.tachiyomi.util.system.openInBrowser
-import kotlinx.coroutines.launch
 import kone.icons.materialsymbols.MaterialSymbols
 import kone.icons.materialsymbols.automirroredrounded.ArrowBack
 import kone.icons.materialsymbols.rounded.Close
 import kone.icons.materialsymbols.roundedfilled.CheckCircle
 import kone.icons.materialsymbols.roundedfilled.VisibilityOff
+import kotlinx.coroutines.launch
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.ScrollbarLazyColumn
 import tachiyomi.presentation.core.components.material.Scaffold

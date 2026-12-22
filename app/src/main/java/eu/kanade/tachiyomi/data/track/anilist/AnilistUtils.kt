@@ -5,9 +5,6 @@ import eu.kanade.tachiyomi.data.database.models.Track
 import eu.kanade.tachiyomi.data.track.anilist.dto.ALUser
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import eu.kanade.tachiyomi.util.lang.htmlDecode
-import kotlinx.datetime.LocalDate
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.atStartOfDayIn
 import kone.graphql.anilist.AniListGetCurrentUserQuery
 import kone.graphql.anilist.AniListGetLibMangaQuery
 import kone.graphql.anilist.AniListGetMangaDetailsQuery
@@ -15,6 +12,9 @@ import kone.graphql.anilist.AniListSearchMangaQuery
 import kone.graphql.anilist.fragment.MangaFragment
 import kone.graphql.anilist.type.MediaListStatus
 import kone.graphql.anilist.type.ScoreFormat
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atStartOfDayIn
 import tachiyomi.domain.track.model.Track as DomainTrack
 
 internal fun AniListGetCurrentUserQuery.Viewer.toALUser(): ALUser {

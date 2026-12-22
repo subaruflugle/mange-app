@@ -19,12 +19,6 @@ import eu.kanade.presentation.more.settings.screen.SettingsDataScreen
 import eu.kanade.presentation.more.settings.screen.openSettings
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.ui.home.TopLevelRoute
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.launch
 import kone.core.navigation.AboutRoute
 import kone.core.navigation.CategoryRoute
 import kone.core.navigation.CommunityAccountRoute
@@ -34,6 +28,12 @@ import kone.core.navigation.LocalNavigator
 import kone.core.navigation.StatsRoute
 import kone.core.navigation.SupportUsRoute
 import kone.presentation.core.util.isTabletUi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
 
 @Composable
 fun MoreTab() {
