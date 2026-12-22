@@ -39,6 +39,8 @@ private val HistoryItemHeight = 96.dp
 @Composable
 fun HistoryItem(
     history: HistoryWithRelations,
+    chapterName: String? = null,
+    lastPageRead: Int = -1,
     timeFormatter: DateTimeFormatter,
     onClickCover: () -> Unit,
     onClickResume: () -> Unit,
@@ -74,19 +76,30 @@ fun HistoryItem(
             val readAt = remember(timeFormatter, history.readAt) {
                 history.readAt?.toTimestampString(timeFormatter) ?: ""
             }
+            val chapter = remember(history.chapterNumber, chapterName) {
+                when {
+                    history.chapterNumber > -1 -> formatChapterNumber(history.chapterNumber)
+                    !chapterName.isNullOrBlank() -> chapterName
+                    else -> null
+                }
+            }
             Text(
-                text = if (history.chapterNumber > -1) {
-                    stringResource(
-                        MR.strings.recent_manga_time,
-                        formatChapterNumber(history.chapterNumber),
-                        readAt,
-                    )
+                text = if (chapter != null) {
+                    stringResource(MR.strings.recent_manga_time, chapter, readAt)
                 } else {
                     readAt
                 },
                 modifier = Modifier.padding(top = 4.dp),
                 style = textStyle,
             )
+            if (lastPageRead > 0) {
+                Text(
+                    text = stringResource(MR.strings.community_history_page_read, lastPageRead + 1),
+                    modifier = Modifier.padding(top = 2.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
 
         if (!history.coverData.isMangaFavorite) {

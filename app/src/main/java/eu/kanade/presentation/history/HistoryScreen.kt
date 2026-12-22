@@ -140,6 +140,8 @@ private fun HistoryScreenContent(
                     HistoryItem(
                         modifier = Modifier.animateItem(),
                         history = value,
+                        chapterName = item.chapterName,
+                        lastPageRead = item.lastPageRead,
                         timeFormatter = timeFormatter,
                         onClickCover = { onClickCover(value) },
                         onClickResume = { onClickResume(value) },
@@ -159,7 +161,12 @@ sealed interface HistoryUiModel {
         override val key: String get() = "history-header-$date"
     }
 
-    data class Item(val item: HistoryWithRelations) : HistoryUiModel {
+    /** @param chapterName what the chapter read is called here, and @param lastPageRead where it was left. */
+    data class Item(
+        val item: HistoryWithRelations,
+        val chapterName: String? = null,
+        val lastPageRead: Int = -1,
+    ) : HistoryUiModel {
         override val key: String get() = "history-${item.id}"
     }
 }
