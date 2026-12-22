@@ -62,6 +62,9 @@ import eu.kanade.tachiyomi.source.getNameForMangaInfo
 import eu.kanade.tachiyomi.ui.manga.ChapterList
 import eu.kanade.tachiyomi.ui.manga.MangaViewModel
 import eu.kanade.tachiyomi.util.system.copyToClipboard
+import kone.core.navigation.CommunityAccountRoute
+import kone.core.navigation.LocalNavigator
+import kone.feature.community.CommunityRatingRow
 import kone.icons.materialsymbols.MaterialSymbols
 import kone.icons.materialsymbols.roundedfilled.PlayArrow
 import tachiyomi.domain.chapter.model.Chapter
@@ -404,6 +407,19 @@ private fun MangaScreenSmallImpl(
                             onCommentsClicked = onCommentsClicked,
                             onEditIntervalClicked = onEditIntervalClicked,
                             onEditCategory = onEditCategoryClicked,
+                        )
+                    }
+
+                    item(
+                        key = MangaScreenItem.COMMUNITY_RATING,
+                        contentType = MangaScreenItem.COMMUNITY_RATING,
+                    ) {
+                        val navigator = LocalNavigator.current
+                        CommunityRatingRow(
+                            title = state.manga.title,
+                            cover = state.manga.thumbnailUrl,
+                            key = state.manga.url,
+                            onSignIn = { navigator.push(CommunityAccountRoute) },
                         )
                     }
 

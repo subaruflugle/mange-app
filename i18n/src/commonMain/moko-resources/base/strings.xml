@@ -56,6 +56,11 @@
     <string name="community_sign_in_required">Sign in to rate and comment</string>
     <string name="community_gate_body">kone needs an account to read and to keep your library, your history and your comments in one place.</string>
     <string name="community_ratings_summary">%1$s from %2$d ratings</string>
+    <string name="community_ratings_count">%1$d ratings</string>
+    <string name="community_rate">Rate</string>
+    <string name="community_assistant">Assistant</string>
+    <string name="community_assistant_hint">Ask about a manga or a manhwa</string>
+    <string name="community_assistant_send">Send</string>
     <string name="community_write_comment">Write a comment</string>
     <string name="community_post">Post</string>
     <string name="community_no_comments">No comments yet</string>
