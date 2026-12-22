@@ -182,8 +182,13 @@ class CommunityApi(
     }
 
     /** The .tachibk backup kone last saved to this account, or null when there is none. */
-    suspend fun savedBackup(): ByteArray? {
-        val saved = call("GET", BACKUP_PATH)["data"]?.jsonPrimitive?.contentOrNull
+    suspend fun savedBackup(): ByteArray? = savedBlob(BACKUP_PATH)
+
+    /** The backup Koma saved at the old progress slot, or null when there is none. */
+    suspend fun savedProgress(): ByteArray? = savedBlob(PROGRESS_PATH)
+
+    private suspend fun savedBlob(path: String): ByteArray? {
+        val saved = call("GET", path)["data"]?.jsonPrimitive?.contentOrNull
         if (saved.isNullOrEmpty()) return null
         return withContext(Dispatchers.Default) { Base64.decode(saved, Base64.NO_WRAP) }
     }
@@ -230,6 +235,7 @@ class CommunityApi(
         const val SERVER_URL = "https://mango-accounts.adhm60160.workers.dev"
         const val SOURCE_NAME = "kone"
         const val BACKUP_PATH = "/api/backup/tachibk"
+        const val PROGRESS_PATH = "/api/progress"
         const val HISTORY_PAGE_MAX = 100
         const val MAX_HISTORY_PAGES = 20
         const val MAX_KEY_LENGTH = 512

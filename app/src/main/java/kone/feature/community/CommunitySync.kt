@@ -29,6 +29,7 @@ class CommunitySync(
     private val backupRestorerFactory: BackupRestorer.Factory,
     private val notifier: BackupNotifier,
     private val historySync: HistorySync,
+    private val komaHistoryMigration: KomaHistoryMigration,
 ) {
 
     suspend fun sync() = withContext(Dispatchers.IO) {
@@ -51,7 +52,9 @@ class CommunitySync(
             }
 
             // The reading history the account holds becomes history on this device; the backup above doesn't
-            // carry it, and a history that can't be read must not undo the library sync.
+            // carry it, and a history that can't be read must not undo the library sync. What Koma read lives
+            // only in its own backup, so that becomes account history first.
+            runCatching { komaHistoryMigration.migrate() }
             runCatching { historySync.importFromAccount() }
         } finally {
             file.delete()

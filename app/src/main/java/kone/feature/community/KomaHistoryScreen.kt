@@ -62,7 +62,7 @@ fun KomaHistoryScreen() {
         if (!state.isSignedIn) {
             Column(modifier = Modifier.padding(paddingValues).padding(MaterialTheme.padding.medium)) {
                 TextButton(onClick = { navigator.push(CommunityAccountRoute) }) {
-                    Text(text = stringResource(MR.strings.community_sign_in_required))
+                    Text(text = stringResource(MR.strings.community_history_sign_in))
                 }
             }
             return@Scaffold
@@ -73,6 +73,14 @@ fun KomaHistoryScreen() {
                     Text(
                         text = it.ifEmpty { stringResource(MR.strings.community_error) },
                         color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(MaterialTheme.padding.medium),
+                    )
+                }
+            }
+            if (state.items.isEmpty() && state.error == null) {
+                item {
+                    Text(
+                        text = stringResource(MR.strings.community_history_empty),
                         modifier = Modifier.padding(MaterialTheme.padding.medium),
                     )
                 }
@@ -131,6 +139,7 @@ private fun HistoryRecord.progressLabel(): String? {
 class KomaHistoryViewModel(
     private val api: CommunityApi,
     private val historySync: HistorySync,
+    private val komaHistoryMigration: KomaHistoryMigration,
 ) : ViewModel() {
 
     val state: StateFlow<State>
@@ -148,6 +157,8 @@ class KomaHistoryViewModel(
 
     private suspend fun load() {
         try {
+            // What Koma read is only inside its backup: it becomes account history before the records show
+            runCatching { komaHistoryMigration.migrate() }
             val records = api.allHistory()
             // What the other app read belongs in this device's history too
             runCatching { historySync.import(records) }
