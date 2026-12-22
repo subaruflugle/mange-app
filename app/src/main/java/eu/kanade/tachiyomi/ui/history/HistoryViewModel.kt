@@ -15,6 +15,7 @@ import eu.kanade.domain.track.interactor.AddTracks
 import eu.kanade.presentation.history.HistoryUiModel
 import eu.kanade.tachiyomi.util.lang.toLocalDate
 import kone.core.metro.AppCoroutineScope
+import kone.feature.community.ReadingPositions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -66,6 +67,7 @@ class HistoryViewModel(
     private val getManga: GetManga,
     private val getNextChapters: GetNextChapters,
     private val libraryPreferences: LibraryPreferences,
+    private val readingPositions: ReadingPositions,
     private val removeHistory: RemoveHistory,
     private val setMangaCategories: SetMangaCategories,
     private val updateManga: UpdateManga,
@@ -130,25 +132,24 @@ class HistoryViewModel(
      */
     fun openManga(mangaId: Long) {
         viewModelScope.launch {
-            val manga = getManga.await(mangaId)
-            if (manga != null && manga.source < 0) {
-                _events.send(Event.Search(manga.title))
-                return@launch
+            when (val target = readingPositions.workTargetOf(mangaId)) {
+                is ReadingPositions.Target.AtWork -> _events.send(Event.OpenManga(target.mangaId))
+                is ReadingPositions.Target.InChapter -> _events.send(Event.OpenManga(target.manga.id))
+                is ReadingPositions.Target.AtSearch -> _events.send(Event.Search(target.title))
             }
-            _events.send(Event.OpenManga(mangaId))
         }
     }
 
     fun getNextChapterForManga(mangaId: Long, chapterId: Long) {
         viewModelScope.launch {
-            // A work brought over from Koma whose source is not installed here has nothing to read: the app
-            // searches for it instead of opening a reader that cannot load a page.
-            val manga = getManga.await(mangaId)
-            if (manga != null && manga.source < 0) {
-                _events.send(Event.Search(manga.title))
-                return@launch
+            // A position whose chapter this device cannot read yet opens the work, so its own source can name
+            // its chapters; a work with no readable source at all is searched for instead.
+            when (val target = readingPositions.chapterTargetOf(mangaId, chapterId)) {
+                is ReadingPositions.Target.InChapter ->
+                    sendNextChapterEvent(getNextChapters.await(mangaId, target.chapter.id, onlyUnread = false))
+                is ReadingPositions.Target.AtWork -> _events.send(Event.OpenManga(target.mangaId))
+                is ReadingPositions.Target.AtSearch -> _events.send(Event.Search(target.title))
             }
-            sendNextChapterEvent(getNextChapters.await(mangaId, chapterId, onlyUnread = false))
         }
     }
 
