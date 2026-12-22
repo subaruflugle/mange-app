@@ -7,15 +7,12 @@ import eu.kanade.tachiyomi.source.Source
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.longOrNull
 import logcat.LogPriority
 import tachiyomi.core.common.preference.Preference
@@ -27,7 +24,6 @@ import tachiyomi.domain.manga.model.MangaUpdate
 import tachiyomi.domain.manga.repository.MangaRepository
 import tachiyomi.domain.source.service.SourceManager
 import java.util.Locale
-import java.util.zip.ZipInputStream
 import kotlin.time.Instant
 
 /**
@@ -58,12 +54,6 @@ class KomaBackupImport(
 
     private val imported = preferenceStore.getBoolean(Preference.privateKey(IMPORTED_KEY), false)
 
-    private val json = Json {
-        isLenient = true
-        ignoreUnknownKeys = true
-        allowSpecialFloatingPointValues = true
-    }
-
     /**
      * Reads the backup Koma left on the account and imports the library, the shelves and the history from it.
      * Returns how many works it added. It does nothing once it has run, and nothing at all while the account has
@@ -83,38 +73,16 @@ class KomaBackupImport(
         }
         if (backup == null) return@withContext 0
 
-        val sections = readSections(backup)
-        if (sections.isEmpty) return@withContext 0
+        val sections = KomaBackup.read(backup)
+        if (sections == null || sections.isEmpty) return@withContext 0
 
         val sources = sourceManager.getAll().associateBy { it.name.lowercase(Locale.ROOT) }
         val shelves = importCategories(sections.categories)
         val added = importFavourites(sections.favourites, shelves, sources)
-        val read = historySync.import(sections.history.mapNotNull { it.positionOf(api) })
+        val read = historySync.import(sections.history.mapNotNull { it.positionOf(api, sections.chapters) })
 
         imported.set(true)
         added + read
-    }
-
-    /** The sections of the backup this reads, by the name Koma gave each one. */
-    private fun readSections(backup: ByteArray): Sections {
-        val entries = runCatching {
-            ZipInputStream(backup.inputStream()).use { zip ->
-                val found = HashMap<String, String>()
-                var entry = zip.nextEntry
-                while (entry != null) {
-                    val name = entry.name.replace('\\', '/').substringAfterLast('/').removeSuffix(".json")
-                    if (name in WANTED) found[name] = zip.readBytes().toString(Charsets.UTF_8)
-                    entry = zip.nextEntry
-                }
-                found
-            }
-        }.getOrNull().orEmpty()
-
-        return Sections(
-            categories = entries["categories"].orEmpty().objects(),
-            favourites = entries["favourites"].orEmpty().objects(),
-            history = entries["history"].orEmpty().objects(),
-        )
     }
 
     /** The shelves, created here when this device does not have one of that name. Koma's id to this device's id. */
@@ -179,11 +147,6 @@ class KomaBackupImport(
         return added
     }
 
-    /** One section's entries, or nothing when it is not there. */
-    private fun String.objects(): List<JsonObject> = runCatching {
-        json.parseToJsonElement(this).jsonArray.mapNotNull { it as? JsonObject }
-    }.getOrNull().orEmpty()
-
     private fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
 
     private fun JsonObject.long(key: String): Long? = (this[key] as? JsonPrimitive)?.longOrNull
@@ -210,28 +173,26 @@ class KomaBackupImport(
         )
     }
 
-    /** A reading position as Koma saved it: the work, how far in, and when. */
-    private fun JsonObject.positionOf(api: CommunityApi): ImportedHistory? {
+    /** A reading position as Koma saved it: the work, the chapter it was left in, how far in, and when. */
+    private fun JsonObject.positionOf(
+        api: CommunityApi,
+        chapters: Map<Long, KomaChapter>,
+    ): ImportedHistory? {
         val manga = this["manga"] as? JsonObject ?: return null
         val readAt = long("updated_at")?.takeIf { it > 0L } ?: return null
         val work = manga.workOf(api, readAt) ?: return null
+        // Koma names the chapter by the id of its own row; the backup's chapter rows say what it is called
+        val chapter = long("chapter_id")?.let { chapters[it] }
         return work.copy(
             page = int("page")?.takeIf { it >= 0 },
             percent = double("percent")?.takeIf { it in 0.0..1.0 },
+            chapterName = chapter?.name,
+            chapterNumber = chapter?.number,
+            chapterUrl = chapter?.url,
         )
-    }
-
-    private class Sections(
-        val categories: List<JsonObject>,
-        val favourites: List<JsonObject>,
-        val history: List<JsonObject>,
-    ) {
-        val isEmpty: Boolean
-            get() = categories.isEmpty() && favourites.isEmpty() && history.isEmpty()
     }
 
     private companion object {
         const val IMPORTED_KEY = "community_koma_backup_imported"
-        val WANTED = setOf("categories", "favourites", "history")
     }
 }
