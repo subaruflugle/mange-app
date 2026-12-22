@@ -704,6 +704,17 @@ class ReaderViewModel(
                         lastPageRead = chapter.lastPageRead
                     },
                 )
+                // The account hears about the page as it is turned, so the last chapter and the place in it
+                // are not lost when the app is closed without pausing
+                if (!incognitoMode) {
+                    historyPusher.pushProgress(
+                        mangaId = mangaId,
+                        chapter = chapter,
+                        page = chapter.lastPageRead,
+                        pages = readerChapter.pages?.size ?: 0,
+                        read = chapter.read,
+                    )
+                }
             }
         }
     }

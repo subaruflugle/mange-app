@@ -115,12 +115,12 @@ fun KomaHistoryScreen() {
                         .padding(MaterialTheme.padding.medium),
                 ) {
                     Text(text = item.title, style = MaterialTheme.typography.titleMedium)
-                    item.chapterLabel()?.let {
-                        Text(text = it, style = MaterialTheme.typography.bodyMedium)
-                    }
-                    item.progressLabel()?.let {
-                        Text(text = it, style = MaterialTheme.typography.bodySmall)
-                    }
+                    // The chapter and how far into it the read got, on one line, so it reads at a glance
+                    listOfNotNull(item.chapterLabel(), item.progressLabel())
+                        .takeIf { it.isNotEmpty() }
+                        ?.let { parts ->
+                            Text(text = parts.joinToString(" · "), style = MaterialTheme.typography.bodyMedium)
+                        }
                     item.updatedAt?.let {
                         Text(
                             text = dateFormat.format(Date(it)),
