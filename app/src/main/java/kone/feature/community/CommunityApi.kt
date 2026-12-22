@@ -200,6 +200,27 @@ class CommunityApi(
         return decode<GrantResult>(call("POST", "/api/admin/pro", body)).user
     }
 
+    /** Admin only: deletes an account and everything it owns. */
+    suspend fun deleteAccount(username: String) {
+        call("POST", "/api/admin/delete", buildJsonObject { put("username", username) })
+    }
+
+    /** Whether the apps are stopped for maintenance, and what they say. The server answers this without a session. */
+    suspend fun status(): Maintenance = decode(call("GET", "/api/status", authenticated = false))
+
+    /** Admin only: turns maintenance mode on or off, with the message the apps show. */
+    suspend fun setMaintenance(on: Boolean, message: String): Maintenance =
+        decode(
+            call(
+                "POST",
+                "/api/admin/maintenance",
+                buildJsonObject {
+                    put("on", on)
+                    put("message", message)
+                },
+            ),
+        )
+
     /** The .tachibk backup kone last saved to this account, or null when there is none. */
     suspend fun savedBackup(): ByteArray? = savedBlob(BACKUP_PATH)
 
@@ -322,6 +343,12 @@ data class Account(
 @Serializable
 private data class AdminUsers(val users: List<Account> = emptyList())
 
+/** The server's maintenance state: whether the apps are stopped, and the message they show while they are. */
+@Serializable
+data class Maintenance(
+    val maintenance: Boolean = false,
+    val message: String? = null,
+)
 @Serializable
 private data class GrantResult(val user: Account)
 
