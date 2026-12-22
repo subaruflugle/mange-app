@@ -11,12 +11,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -42,7 +40,7 @@ class CommunityApi(
     preferenceStore: PreferenceStore,
 ) {
 
-    private val parser = Json { ignoreUnknownKeys = true }
+    private val parser = CommunityJson.parser
 
     private val tokenPref = preferenceStore.getString(Preference.privateKey("community_token"), "")
     private val usernamePref = preferenceStore.getString(Preference.privateKey("community_username"), "")
@@ -130,13 +128,11 @@ class CommunityApi(
      * One page of a work's comments, in [sort] order. The server pages the comments that start a thread and sends
      * the replies of those with them, so [offset] counts the comments that start a thread.
      */
-    suspend fun comments(workId: String, sort: CommentSort, limit: Int, offset: Int): CommentPage =
-        decode(
-            call(
-                "GET",
-                "/api/works/$workId/comments?sort=${sort.id}&limit=$limit&offset=$offset",
-            ),
-        )
+    suspend fun comments(workId: String, sort: CommentSort, limit: Int, offset: Int): CommentPage {
+        val json = call("GET", "/api/works/$workId/comments?sort=${sort.id}&limit=$limit&offset=$offset")
+        val comments = CommunityJson.decodeEach<Comment>(CommunityJson.array(json, "comments"))
+        return CommentPage(comments, CommunityJson.int(json, "total") ?: comments.size)
+    }
 
     /** Posts a comment, or a reply when [parentId] is given. */
     suspend fun postComment(workId: String, body: String, parentId: String? = null): Comment =
@@ -154,7 +150,7 @@ class CommunityApi(
         )
 
     /** The commenter's picture, when their account has one. */
-    fun avatarUrl(username: String?, version: Int): String? =
+    fun avatarUrl(username: String?, version: Long): String? =
         if (username.isNullOrBlank() || version <= 0) {
             null
         } else {
@@ -175,7 +171,12 @@ class CommunityApi(
             cursor?.let { append("&cursor=").append(java.net.URLEncoder.encode(it, "UTF-8")) }
             since?.let { append("&since=").append(it) }
         }
-        return decode(call("GET", query))
+        val json = call("GET", query)
+        return HistoryPage(
+            records = CommunityJson.decodeEach<HistoryRecord>(CommunityJson.array(json, "records")),
+            next = CommunityJson.text(json, "next"),
+            deleted = CommunityJson.decodeEach<DeletedHistory>(CommunityJson.array(json, "deleted")),
+        )
     }
 
     /** Every history record on the account, newest first. */
@@ -197,7 +198,12 @@ class CommunityApi(
      */
     suspend fun pushHistory(records: List<JsonObject>): HistoryPush {
         val body = buildJsonObject { put("records", JsonArray(records)) }
-        return decode(call("POST", "/api/history", body))
+        val json = call("POST", "/api/history", body)
+        return HistoryPush(
+            saved = CommunityJson.int(json, "saved") ?: 0,
+            stale = CommunityJson.int(json, "stale") ?: 0,
+            records = CommunityJson.decodeEach<HistoryRecord>(CommunityJson.array(json, "records")),
+        )
     }
 
     /** Subscription state of the signed-in account in kone. */
@@ -214,7 +220,7 @@ class CommunityApi(
     /** Admin only: users of one of the two apps whose name starts with [query]. */
     suspend fun adminUsers(query: String, app: AdminApp): List<Account> {
         val path = "/api/admin/users?q=${java.net.URLEncoder.encode(query, "UTF-8")}&app=${app.id}"
-        return decode<AdminUsers>(call("GET", path)).users
+        return CommunityJson.decodeEach<Account>(CommunityJson.array(call("GET", path), "users"))
     }
 
     /** Admin only: gives [username] a [plan] in [app]. */
@@ -265,7 +271,7 @@ class CommunityApi(
         call("PUT", BACKUP_PATH, buildJsonObject { put("data", encoded) })
     }
 
-    private inline fun <reified T> decode(json: JsonObject): T = parser.decodeFromJsonElement(json)
+    private inline fun <reified T> decode(json: JsonObject): T = CommunityJson.decode(json)
 
     private suspend fun call(
         method: String,
@@ -333,7 +339,7 @@ data class Comment(
     /** The account's username when the server knows it, which is what the picture hangs off. */
     val username: String? = null,
     /** Bumped whenever the account changes its picture; 0 means it has none. */
-    @SerialName("avatar_v") val avatarVersion: Int = 0,
+    @SerialName("avatar_v") val avatarVersion: Long = 0,
     val body: String = "",
     @SerialName("created_at") val createdAt: String = "",
     val score: Double = 0.0,
@@ -366,9 +372,6 @@ data class Account(
     val proPlan: String? = null,
     val proUntil: Long? = null,
 )
-
-@Serializable
-private data class AdminUsers(val users: List<Account> = emptyList())
 
 /** The server's maintenance state: whether the apps are stopped, and the message they show while they are. */
 @Serializable
