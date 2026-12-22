@@ -95,7 +95,9 @@ class HistoryPusher(
                 }
                 if (batch.isEmpty()) return
 
-                val pushed = runCatching { api.pushHistory(batch.values.toList()) }.getOrNull()
+                val pushed = runCatching { api.pushHistory(batch.values.toList()) }
+                    .onFailure { logcat(LogPriority.ERROR, it) }
+                    .getOrNull()
                 if (pushed == null) {
                     if (++attempt > MAX_ATTEMPTS) return
                     delay(RETRY_DELAY_MILLIS * attempt)

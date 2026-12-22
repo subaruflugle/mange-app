@@ -49,6 +49,7 @@
     <string name="community_history_number">#%1$s</string>
     <string name="community_history_page">Page %1$d of %2$d</string>
     <string name="community_history_percent">%1$d%% read</string>
+    <string name="community_history_page_read">Page %1$d</string>
     <string name="community_history_empty">No history yet</string>
     <string name="community_history_sign_in">Sign in to see your Koma history</string>
     <string name="community_comments_short">Comments</string>
