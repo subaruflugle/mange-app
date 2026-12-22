@@ -54,6 +54,7 @@
     <string name="community_comments_short">Comments</string>
     <string name="community_comments">Comments and ratings</string>
     <string name="community_sign_in_required">Sign in to rate and comment</string>
+    <string name="community_gate_body">kone needs an account to read and to keep your library, your history and your comments in one place.</string>
     <string name="community_ratings_summary">%1$s from %2$d ratings</string>
     <string name="community_write_comment">Write a comment</string>
     <string name="community_post">Post</string>

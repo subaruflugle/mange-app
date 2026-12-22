@@ -109,6 +109,10 @@ data object SupportUsRoute : NavKey
 @Serializable
 data object CommunityAccountRoute : NavKey
 
+/** The account screen a fresh install opens on, with nothing behind it to go back to. */
+@Serializable
+data object CommunityGateRoute : NavKey
+
 @Serializable
 data object CommunityAdminRoute : NavKey
 

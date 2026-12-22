@@ -154,6 +154,9 @@ fun EntryProviderScope<NavKey>.appEntries() {
     entry<CommunityAccountRoute> {
         CommunityAccountScreen()
     }
+    entry<CommunityGateRoute> {
+        CommunityAccountScreen(isGate = true)
+    }
     entry<CommunityAdminRoute> {
         CommunityAdminScreen()
     }
