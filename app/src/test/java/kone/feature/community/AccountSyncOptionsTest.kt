@@ -36,9 +36,25 @@ class AccountSyncOptionsTest {
     }
 
     @Test
-    fun `a restored backup puts the settings back`() {
-        assertEquals(true, CommunitySync.RESTORE_OPTIONS.appSettings)
-        assertEquals(true, CommunitySync.RESTORE_OPTIONS.libraryEntries)
-        assertEquals(true, CommunitySync.RESTORE_OPTIONS.categories)
+    fun `a restored backup puts the settings back on a device that has no library yet`() {
+        val options = CommunitySync.restoreOptionsFor(libraryEmpty = true)
+
+        assertEquals(true, options.appSettings)
+        assertEquals(true, options.libraryEntries)
+        assertEquals(true, options.categories)
+    }
+
+    @Test
+    fun `a phone that already has his library keeps its own settings`() {
+        val options = CommunitySync.restoreOptionsFor(libraryEmpty = false)
+
+        assertFalse(options.appSettings)
+        assertEquals(true, options.libraryEntries)
+        assertEquals(true, options.categories)
+    }
+
+    @Test
+    fun `the upload always carries the settings the phone is running with`() {
+        assertTrue(CommunitySync.BACKUP_OPTIONS.appSettings)
     }
 }
