@@ -1,5 +1,6 @@
 package kone.feature.community
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,6 +14,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,8 +45,14 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 
+/**
+ * The account screen: signing in, creating an account, and the subscription state of the one signed in.
+ *
+ * @param isGate true when this screen is the whole app for now, as on a fresh install: there is nothing behind
+ * it to go back to, and it closes itself once an account is in.
+ */
 @Composable
-fun CommunityAccountScreen() {
+fun CommunityAccountScreen(isGate: Boolean = false) {
     val navigator = LocalNavigator.current
     val viewModel = metroViewModel<CommunityAccountViewModel>()
     val username by viewModel.username.collectAsState(initial = "")
@@ -52,11 +60,19 @@ fun CommunityAccountScreen() {
     var name by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
 
+    if (isGate) {
+        // The app needs an account, so the gate is not a screen that can be dismissed.
+        BackHandler(enabled = true) {}
+        LaunchedEffect(username) {
+            if (username.isNotEmpty()) navigator.pop()
+        }
+    }
+
     Scaffold(
         topBar = {
             AppBar(
                 title = stringResource(MR.strings.community_account),
-                navigateUp = navigator::pop,
+                navigateUp = if (isGate) null else ({ navigator.pop() }),
             )
         },
     ) { paddingValues ->
@@ -66,6 +82,12 @@ fun CommunityAccountScreen() {
                 .padding(paddingValues)
                 .padding(MaterialTheme.padding.medium),
         ) {
+            if (isGate && username.isEmpty()) {
+                Text(
+                    text = stringResource(MR.strings.community_gate_body),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
             if (username.isNotEmpty()) {
                 Text(text = stringResource(MR.strings.community_signed_in_as, username))
                 val account = state.account

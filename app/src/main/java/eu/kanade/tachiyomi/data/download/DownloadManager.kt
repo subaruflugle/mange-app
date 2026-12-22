@@ -8,6 +8,7 @@ import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.data.download.model.Download
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.online.HttpSource
+import kone.feature.community.CommunityQuota
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.asFlow
@@ -51,6 +52,7 @@ class DownloadManager(
     private val downloadPreferences: DownloadPreferences,
     private val downloader: Downloader,
     private val pendingDeleter: DownloadPendingDeleter,
+    private val communityQuota: CommunityQuota,
 ) {
 
     val queueState
@@ -140,7 +142,18 @@ class DownloadManager(
      * @param autoStart whether to start the downloader after enqueing the chapters.
      */
     suspend fun downloadChapters(manga: Manga, chapters: List<Chapter>, autoStart: Boolean = true) {
-        if (downloader.queueChapters(manga, chapters, autoStart)) {
+        if (chapters.isEmpty()) return
+
+        // The day's allowance covers what a reader asks for; the library's own updates are not charged for it.
+        val allowed = if (autoStart) communityQuota.take(chapters.size) else chapters.size
+        val queued = if (allowed < chapters.size) chapters.take(allowed) else chapters
+        if (queued.isEmpty()) {
+            communityQuota.tellCut(taken = 0, asked = chapters.size)
+            return
+        }
+        if (allowed < chapters.size) communityQuota.tellCut(taken = allowed, asked = chapters.size)
+
+        if (downloader.queueChapters(manga, queued, autoStart)) {
             startDownloads()
         }
     }

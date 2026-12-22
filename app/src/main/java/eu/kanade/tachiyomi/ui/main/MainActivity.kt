@@ -45,6 +45,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -98,6 +99,7 @@ import kone.core.metro.metroGraph
 import kone.core.migration.Migrator
 import kone.core.navigation.AssistContentManager
 import kone.core.navigation.BrowseSourceRoute
+import kone.core.navigation.CommunityGateRoute
 import kone.core.navigation.DeepLinkRoute
 import kone.core.navigation.ExtensionStoresRoute
 import kone.core.navigation.GlobalSearchRoute
@@ -120,6 +122,7 @@ import kone.core.navigation.rememberPredictiveBackNavEntryDecorator
 import kone.core.navigation.rememberTwoPaneSettingsSceneStrategy
 import kone.data.cache.ChapterCache
 import kone.domain.database.repository.DatabaseRepository
+import kone.feature.community.CommunityApi
 import kone.icons.materialsymbols.MaterialSymbols
 import kone.icons.materialsymbols.automirroredrounded.OpenInNew
 import kone.icons.materialsymbols.roundedfilled.VolunteerActivism
@@ -174,6 +177,8 @@ class MainActivity : BaseActivity() {
     @Inject private lateinit var getIncognitoState: GetIncognitoState
 
     @Inject private lateinit var extensionManager: ExtensionManager
+
+    @Inject private lateinit var communityApi: CommunityApi
 
     // To be checked by splash screen. If true then splash screen will be removed.
     var ready = false
@@ -359,6 +364,7 @@ class MainActivity : BaseActivity() {
                 if (!isBenchmarkBuildType) {
                     if (isLaunch) CheckForUpdates()
                     ShowOnboarding()
+                    ShowCommunityGate()
                     ShowDonationCampaign()
                 }
             }
@@ -470,6 +476,32 @@ class MainActivity : BaseActivity() {
         LaunchedEffect(Unit) {
             if (!preferences.shownOnboardingFlow.get() && OnboardingRoute !in navigator.routes) {
                 navigator.push(OnboardingRoute)
+            }
+        }
+    }
+
+    /**
+     * kone is used with an account, so the first thing a fresh install shows is the account screen.
+     *
+     * It sits on top of whatever is underneath (the onboarding flow included) and is popped once an account is in;
+     * signing out later puts it back. The reader is a separate activity and is untouched by this.
+     */
+    @Composable
+    private fun ShowCommunityGate() {
+        val navigator = LocalNavigator.current
+        val username by produceState<String?>(initialValue = null) {
+            communityApi.username.collect { value = it }
+        }
+
+        LaunchedEffect(username) {
+            val name = username ?: return@LaunchedEffect
+            val gateOpen = CommunityGateRoute in navigator.routes
+            when {
+                name.isEmpty() && !gateOpen -> navigator.push(CommunityGateRoute)
+                name.isNotEmpty() && gateOpen -> {
+                    // Drop the gate, and anything opened on top of it, to leave the app where it was.
+                    if (navigator.popTo { it == CommunityGateRoute }) navigator.pop()
+                }
             }
         }
     }

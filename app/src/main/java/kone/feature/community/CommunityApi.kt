@@ -47,6 +47,22 @@ class CommunityApi(
     private val tokenPref = preferenceStore.getString(Preference.privateKey("community_token"), "")
     private val usernamePref = preferenceStore.getString(Preference.privateKey("community_username"), "")
 
+    // The plan the account last reported, kept so the daily download limit holds while the server is unreachable.
+    private val planPref = preferenceStore.getString(Preference.privateKey("community_plan"), "")
+    private val planUntilPref = preferenceStore.getLong(Preference.privateKey("community_plan_until"), 0L)
+    private val adminPref = preferenceStore.getBoolean(Preference.privateKey("community_admin"), false)
+
+    /** The signed-in account's plan: "monthly", "yearly", or empty when it has none. */
+    val cachedPlan: String
+        get() = planPref.get()
+
+    /** When the signed-in account's plan runs out, in epoch milliseconds; 0 when it has none. */
+    val cachedPlanUntil: Long
+        get() = planUntilPref.get()
+
+    val cachedAdmin: Boolean
+        get() = adminPref.get()
+
     val isSignedIn: Boolean
         get() = tokenPref.get().isNotEmpty()
 
@@ -60,6 +76,9 @@ class CommunityApi(
     fun signOut() {
         tokenPref.delete()
         usernamePref.delete()
+        planPref.delete()
+        planUntilPref.delete()
+        adminPref.delete()
     }
 
     private suspend fun authenticate(path: String, username: String, password: String) {
@@ -107,21 +126,40 @@ class CommunityApi(
 
     suspend fun clearRating(workId: String): Rating = decode(call("DELETE", "/api/works/$workId/rating"))
 
-    suspend fun comments(workId: String, limit: Int, offset: Int): CommentPage =
-        decode(call("GET", "/api/works/$workId/comments?sort=new&limit=$limit&offset=$offset"))
+    /**
+     * One page of a work's comments, in [sort] order. The server pages the comments that start a thread and sends
+     * the replies of those with them, so [offset] counts the comments that start a thread.
+     */
+    suspend fun comments(workId: String, sort: CommentSort, limit: Int, offset: Int): CommentPage =
+        decode(
+            call(
+                "GET",
+                "/api/works/$workId/comments?sort=${sort.id}&limit=$limit&offset=$offset",
+            ),
+        )
 
-    suspend fun postComment(workId: String, body: String): Comment =
+    /** Posts a comment, or a reply when [parentId] is given. */
+    suspend fun postComment(workId: String, body: String, parentId: String? = null): Comment =
         decode(
             call(
                 "POST",
                 "/api/works/$workId/comments",
                 buildJsonObject {
                     put("body", body)
+                    parentId?.let { put("parent_id", it) }
                     put("is_spoiler", false)
                     put("lang", Locale.getDefault().language)
                 },
             ),
         )
+
+    /** The commenter's picture, when their account has one. */
+    fun avatarUrl(username: String?, version: Int): String? =
+        if (username.isNullOrBlank() || version <= 0) {
+            null
+        } else {
+            "$SERVER_URL/api/img/avatar/$username?v=$version"
+        }
 
     suspend fun voteComment(commentId: String, value: Int): Comment =
         decode(call("PUT", "/api/comments/$commentId/vote", buildJsonObject { put("value", value) }))
@@ -163,7 +201,15 @@ class CommunityApi(
     }
 
     /** Subscription state of the signed-in account in kone. */
-    suspend fun account(): Account = decode(call("GET", "/api/me").getValue("user").jsonObject)
+    suspend fun account(): Account = decode<Account>(call("GET", "/api/me").getValue("user").jsonObject).also {
+        adminPref.set(it.isAdmin)
+        planPref.set(it.proPlan.orEmpty())
+        planUntilPref.set(it.proUntil ?: 0L)
+    }
+
+    /** Takes [count] chapters from the day's download allowance; the answer says how many fit. */
+    suspend fun takeQuota(count: Int): Quota =
+        decode(call("POST", "/api/quota", buildJsonObject { put("use", count) }))
 
     /** Admin only: users of one of the two apps whose name starts with [query]. */
     suspend fun adminUsers(query: String, app: AdminApp): List<Account> {
@@ -180,6 +226,27 @@ class CommunityApi(
         }
         return decode<GrantResult>(call("POST", "/api/admin/pro", body)).user
     }
+
+    /** Admin only: deletes an account and everything it owns. */
+    suspend fun deleteAccount(username: String) {
+        call("POST", "/api/admin/delete", buildJsonObject { put("username", username) })
+    }
+
+    /** Whether the apps are stopped for maintenance, and what they say. The server answers this without a session. */
+    suspend fun status(): Maintenance = decode(call("GET", "/api/status", authenticated = false))
+
+    /** Admin only: turns maintenance mode on or off, with the message the apps show. */
+    suspend fun setMaintenance(on: Boolean, message: String): Maintenance =
+        decode(
+            call(
+                "POST",
+                "/api/admin/maintenance",
+                buildJsonObject {
+                    put("on", on)
+                    put("message", message)
+                },
+            ),
+        )
 
     /** The .tachibk backup kone last saved to this account, or null when there is none. */
     suspend fun savedBackup(): ByteArray? = savedBlob(BACKUP_PATH)
@@ -263,15 +330,33 @@ data class CommentPage(
 data class Comment(
     val id: String,
     val author: String = "",
+    /** The account's username when the server knows it, which is what the picture hangs off. */
+    val username: String? = null,
+    /** Bumped whenever the account changes its picture; 0 means it has none. */
+    @SerialName("avatar_v") val avatarVersion: Int = 0,
     val body: String = "",
     @SerialName("created_at") val createdAt: String = "",
     val score: Double = 0.0,
+    val up: Int = 0,
+    val down: Int = 0,
     @SerialName("my_vote") val myVote: Int = 0,
     @SerialName("is_mine") val isMine: Boolean = false,
+    /** The comment this one answers, when it is a reply. */
+    @SerialName("parent_id") val parentId: String? = null,
+    /** How deep in a thread this reply sits; 0 for a comment that starts one. */
+    val depth: Int = 0,
+    @SerialName("is_spoiler") val isSpoiler: Boolean = false,
+    @SerialName("is_supporter") val isSupporter: Boolean = false,
     val deleted: Boolean = false,
     /** "monthly", "yearly" or "admin" for subscribers, otherwise null. */
     val badge: String? = null,
 )
+
+/** The order a work's comments are listed in. */
+enum class CommentSort(val id: String) {
+    Top("top"),
+    New("new"),
+}
 
 @Serializable
 data class Account(
@@ -285,8 +370,24 @@ data class Account(
 @Serializable
 private data class AdminUsers(val users: List<Account> = emptyList())
 
+/** The server's maintenance state: whether the apps are stopped, and the message they show while they are. */
+@Serializable
+data class Maintenance(
+    val maintenance: Boolean = false,
+    val message: String? = null,
+)
+
 @Serializable
 private data class GrantResult(val user: Account)
+
+/** The day's download allowance: how many chapters a plan allows, and how many of them were just granted. */
+@Serializable
+data class Quota(
+    /** Null for the admin, who has no limit. */
+    val limit: Int? = null,
+    val used: Int = 0,
+    val granted: Int = 0,
+)
 
 enum class AdminApp(val id: String) {
     Koma("koma"),
