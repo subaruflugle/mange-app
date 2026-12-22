@@ -3,6 +3,7 @@ package kone.feature.community
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import eu.kanade.tachiyomi.source.Source
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import tachiyomi.domain.chapter.model.Chapter
@@ -10,14 +11,18 @@ import tachiyomi.domain.chapter.model.ChapterUpdate
 import tachiyomi.domain.chapter.repository.ChapterRepository
 import tachiyomi.domain.history.model.HistoryUpdate
 import tachiyomi.domain.history.repository.HistoryRepository
+import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.repository.MangaRepository
+import tachiyomi.domain.source.service.SourceManager
 import kotlin.time.Instant
 
 /**
- * Turns the account's history records into the reading history this device keeps.
+ * Turns reading positions into the history this device keeps.
  *
- * A record is matched to a local work by the same title id the ratings use, and to a local chapter by its
- * number (or its name). The newest record wins: an entry that is older than what is already on the device
+ * A position is matched to a local work by the same title id the ratings use, and to a local chapter by its
+ * number (or its name). When the work is not on the device at all, it is created from what the position knows
+ * about it, with the source it names when that source is installed here, so that the work shows up in the
+ * history instead of being dropped. The newest position wins: an entry older than what is already on the device
  * leaves it alone, and a chapter that is already in the history is updated rather than added twice.
  */
 @Inject
@@ -27,29 +32,49 @@ class HistorySync(
     private val mangaRepository: MangaRepository,
     private val chapterRepository: ChapterRepository,
     private val historyRepository: HistoryRepository,
+    private val sourceManager: SourceManager,
 ) {
 
     /** Pulls the account's history and merges it into the local one. Returns how many entries were merged. */
-    suspend fun importFromAccount(): Int = import(api.allHistory())
+    suspend fun importFromAccount(): Int = import(api.allHistory().map(::fromAccount))
+
+    /** The account's own record of a position, as the import reads it. */
+    fun fromAccount(record: HistoryRecord): ImportedHistory = ImportedHistory(
+        workId = record.workId ?: api.workIdOf(record.title),
+        title = record.title,
+        sourceName = record.source,
+        chapterName = record.chapter?.name,
+        chapterNumber = record.chapter?.number,
+        chapterUrl = record.chapter?.url,
+        page = record.page,
+        percent = record.percent,
+        readAt = record.updatedAt ?: 0L,
+    )
 
     /** Merges [records] into the local history. Returns how many entries were merged. */
-    suspend fun import(records: List<HistoryRecord>): Int = withContext(Dispatchers.IO) {
+    suspend fun import(records: List<ImportedHistory>): Int = withContext(Dispatchers.IO) {
         if (records.isEmpty() || !api.isSignedIn) return@withContext 0
 
         val localWorks = (mangaRepository.getFavorites() + mangaRepository.getReadMangaNotInLibrary())
             .distinctBy { it.id }
-        if (localWorks.isEmpty()) return@withContext 0
-
-        val worksById = localWorks.associateBy { api.workIdOf(it.title) }
-        val workIds = worksById.values.map { it.id }
-        val chaptersByManga = chapterRepository.getChaptersByMangaIds(workIds)
-        val historyByManga = historyRepository.getHistoryByMangaIds(workIds)
+        val worksById = localWorks.associateBy { api.workIdOf(it.title) }.toMutableMap()
+        val chaptersByManga = chapterRepository.getChaptersByMangaIds(localWorks.map { it.id }).toMutableMap()
+        val historyByManga = historyRepository.getHistoryByMangaIds(localWorks.map { it.id }).toMutableMap()
+        val sources = sourceManager.getAll().associateBy { it.name.lowercase() }
 
         var merged = 0
         records.forEach { record ->
-            val manga = worksById[record.workId ?: api.workIdOf(record.title)] ?: return@forEach
-            val chapter = matchChapter(chaptersByManga[manga.id].orEmpty(), record.chapter) ?: return@forEach
-            val readAt = Instant.fromEpochMilliseconds(record.updatedAt ?: return@forEach)
+            if (record.readAt <= 0L || record.title.isBlank()) return@forEach
+            val manga = worksById[record.workId]
+                ?: stubManga(record, sources)?.also {
+                    worksById[record.workId] = it
+                    chaptersByManga[it.id] = emptyList()
+                    historyByManga[it.id] = emptyList()
+                }
+                ?: return@forEach
+            val chapters = chaptersByManga[manga.id].orEmpty()
+            val chapter = matchChapter(chapters, record) ?: stubChapter(manga, record) ?: return@forEach
+            val readAt = Instant.fromEpochMilliseconds(record.readAt)
             val known = historyByManga[manga.id]?.firstOrNull { it.chapterId == chapter.id }?.readAt
             if (known != null && known >= readAt) return@forEach
 
@@ -62,18 +87,43 @@ class HistorySync(
         merged
     }
 
+    /** The work this device holds for [record], created from the record when it holds none. */
+    private suspend fun stubManga(record: ImportedHistory, sources: Map<String, Source>): Manga? {
+        val sourceId = sourceIdOf(record.sourceName, sources)
+        val url = record.mangaUrl?.takeIf { it.isNotBlank() } ?: "kone-koma://${record.workId}"
+        mangaRepository.getMangaByUrlAndSourceId(url, sourceId)?.let { return it }
+        return mangaRepository.insertNetworkManga(listOf(record.toStubManga(sourceId, favoriteAt = null))).firstOrNull()
+    }
+
+    /**
+     * A chapter standing in for the one the other app read. Koma saved the row that chapter sits in and not what
+     * it is called, so the chapter carries no name and no number; the position inside it is kept.
+     */
+    private suspend fun stubChapter(manga: Manga, record: ImportedHistory): Chapter? {
+        val stub = Chapter.create().copy(
+            mangaId = manga.id,
+            name = record.chapterName.orEmpty(),
+            number = record.chapterNumber,
+            url = record.chapterUrl?.takeIf { it.isNotBlank() } ?: "kone-koma://${record.workId}",
+            dateFetch = Instant.fromEpochMilliseconds(record.readAt),
+            sourceOrder = 0,
+            lastPageRead = record.page?.coerceAtLeast(0) ?: 0,
+        )
+        return chapterRepository.updateFromRemote(emptyList(), listOf(stub), emptyList()).firstOrNull()
+    }
+
     /**
      * The local chapter [wanted] points at: the same number when both know it, otherwise the same name. A
      * record that names no chapter that exists here is left out rather than pinned to a chapter it isn't.
      */
-    private fun matchChapter(chapters: List<Chapter>, wanted: HistoryChapter?): Chapter? {
-        if (chapters.isEmpty() || wanted == null) return null
+    private fun matchChapter(chapters: List<Chapter>, wanted: ImportedHistory): Chapter? {
+        if (chapters.isEmpty()) return null
 
-        val number = wanted.number?.toDoubleOrNull()
+        val number = wanted.chapterNumber?.toDoubleOrNull()
         if (number != null) {
             chapters.firstOrNull { it.isRecognizedNumber && it.chapterNumber == number }?.let { return it }
         }
-        val name = wanted.name
+        val name = wanted.chapterName
         if (!name.isNullOrBlank()) {
             chapters.firstOrNull { it.name == name }?.let { return it }
         }
