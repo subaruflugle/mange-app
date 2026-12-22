@@ -20,8 +20,8 @@ import eu.kanade.presentation.more.settings.screen.openSettings
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.ui.home.TopLevelRoute
 import kone.core.navigation.AboutRoute
-import kone.core.navigation.CategoryRoute
 import kone.core.navigation.AssistantRoute
+import kone.core.navigation.CategoryRoute
 import kone.core.navigation.CommunityAccountRoute
 import kone.core.navigation.DownloadQueueRoute
 import kone.core.navigation.KomaHistoryRoute
