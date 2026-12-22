@@ -148,7 +148,6 @@ fun AboutScreen() {
                     onPreferenceClick = { uriHandler.openUri(Constants.URL_WHATSAPP) },
                 )
             }
-            }
         }
     }
 }

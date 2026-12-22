@@ -15,7 +15,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
@@ -27,10 +26,8 @@ import kone.core.navigation.LocalNavigator
 import kone.feature.upcoming.components.UpcomingItem
 import kone.feature.upcoming.components.calendar.Calendar
 import kone.icons.materialsymbols.MaterialSymbols
-import kone.icons.materialsymbols.automirroredrounded.Help
 import kone.icons.materialsymbols.rounded.FilterList
 import kone.presentation.core.util.isTabletUi
-import tachiyomi.core.common.Constants
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.FastScrollLazyColumn
@@ -99,7 +96,6 @@ private fun UpcomingToolbar(
     onClickFilter: () -> Unit,
 ) {
     val navigator = LocalNavigator.current
-    val uriHandler = LocalUriHandler.current
 
     AppBar(
         title = stringResource(MR.strings.label_upcoming),
@@ -112,11 +108,6 @@ private fun UpcomingToolbar(
                         icon = MaterialSymbols.Rounded.FilterList,
                         iconTint = if (hasFilters) MaterialTheme.colorScheme.active else LocalContentColor.current,
                         onClick = onClickFilter,
-                    ),
-                    AppBar.Action(
-                        title = stringResource(MR.strings.upcoming_guide),
-                        icon = MaterialSymbols.AutoMirroredRounded.Help,
-                        onClick = { uriHandler.openUri(Constants.URL_HELP_UPCOMING) },
                     ),
                 ),
             )
