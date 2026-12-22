@@ -47,6 +47,7 @@ import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 import java.text.DateFormat
 import java.util.Date
+import java.util.Locale
 
 /**
  * Reading history kept on the account, by either app: the work, the chapter and how far into it the read
@@ -115,18 +116,19 @@ fun KomaHistoryScreen() {
                         .padding(MaterialTheme.padding.medium),
                 ) {
                     Text(text = item.title, style = MaterialTheme.typography.titleMedium)
-                    // The chapter and how far into it the read got, on one line, so it reads at a glance
-                    listOfNotNull(item.chapterLabel(), item.progressLabel())
-                        .takeIf { it.isNotEmpty() }
-                        ?.let { parts ->
-                            Text(text = parts.joinToString(" · "), style = MaterialTheme.typography.bodyMedium)
-                        }
-                    item.updatedAt?.let {
-                        Text(
-                            text = dateFormat.format(Date(it)),
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
+                    // The chapter, how far into it the read got and when, on one line so it reads at a glance
+                    Text(
+                        text = historyMetaLine(
+                            chapter = chapterText(
+                                chapter = item.chapter,
+                                numberTemplate = stringResource(MR.strings.community_history_chapter),
+                                missing = stringResource(MR.strings.community_history_chapter_missing),
+                            ),
+                            progress = item.progressLabel(),
+                            date = item.updatedAt?.let { dateFormat.format(Date(it)) },
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
                 }
                 HorizontalDivider()
             }
@@ -134,14 +136,33 @@ fun KomaHistoryScreen() {
     }
 }
 
-/** The chapter as the app that read it names it: its title, or its number when it has no title. */
-@Composable
-private fun HistoryRecord.chapterLabel(): String? {
-    val chapter = chapter ?: return null
-    chapter.name?.takeIf { it.isNotBlank() }?.let { return it }
-    chapter.number?.takeIf { it.isNotBlank() }?.let { return stringResource(MR.strings.community_history_number, it) }
-    return null
+/** The chapter as the app that read it names it: its number, or its title when it has no number. */
+internal fun chapterText(chapter: HistoryChapter?, numberTemplate: String, missing: String): String {
+    chapter?.number?.takeIf { it.isNotBlank() }?.let { return String.format(Locale.ROOT, numberTemplate, it) }
+    chapter?.name?.takeIf { it.isNotBlank() }?.let { return it }
+    // A record taken from a backup that carried no chapter rows knows only the other app's row id, which
+    // names no chapter here, so the row says that rather than leaving the chapter out of it
+    return missing
 }
+
+/**
+ * What the row says under the title: the chapter, how far into it the read got and when. The percentage and
+ * the date sit in their own left-to-right runs, so a right-to-left row cannot mirror their digits or sign.
+ */
+internal fun historyMetaLine(chapter: String, progress: String?, date: String?): String =
+    listOfNotNull(chapter, progress?.asLeftToRightRun(), date?.withoutBidiMarks()?.asLeftToRightRun())
+        .joinToString(SEPARATOR)
+
+/** LRI … PDI: this run keeps its own left-to-right order inside a right-to-left line. */
+internal fun String.asLeftToRightRun(): String = "$LEFT_TO_RIGHT_ISOLATE$this$POP_DIRECTIONAL_ISOLATE"
+
+/** The marks a right-to-left date format puts between its digits, which reverse the date by themselves. */
+internal fun String.withoutBidiMarks(): String = filterNot { it in BIDI_MARKS }
+
+private const val SEPARATOR = " · "
+private const val LEFT_TO_RIGHT_ISOLATE = "\u2066"
+private const val POP_DIRECTIONAL_ISOLATE = "\u2069"
+private val BIDI_MARKS = setOf('\u200e', '\u200f', '\u061c')
 
 /** How far into the chapter the read got, when the account knows. */
 @Composable
