@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
@@ -17,6 +18,8 @@ class InMemoryPreferenceStore(
 
     private val preferences: Map<String, Preference<*>> =
         initialPreferences.toList().associateBy { it.key() }
+
+    override fun changes(): Flow<Unit> = emptyFlow()
 
     override fun getString(key: String, defaultValue: String): Preference<String> {
         val default = InMemoryPreference(key, null, defaultValue)

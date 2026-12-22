@@ -8,7 +8,9 @@ import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.conflate
 import tachiyomi.core.common.preference.AndroidPreference.BooleanPrimitive
 import tachiyomi.core.common.preference.AndroidPreference.FloatPrimitive
 import tachiyomi.core.common.preference.AndroidPreference.IntPrimitive
@@ -26,6 +28,14 @@ class AndroidPreferenceStore(private val sharedPreferences: SharedPreferences) :
     @Inject constructor(context: Context) : this(PreferenceManager.getDefaultSharedPreferences(context))
 
     private val keyFlow = sharedPreferences.keyFlow
+
+    override fun changes(): Flow<Unit> = callbackFlow {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key != null && !Preference.isPrivate(key) && !Preference.isAppState(key)) trySend(Unit)
+        }
+        sharedPreferences.registerOnSharedPreferenceChangeListener(listener)
+        awaitClose { sharedPreferences.unregisterOnSharedPreferenceChangeListener(listener) }
+    }.conflate()
 
     override fun getString(key: String, defaultValue: String): Preference<String> {
         return StringPrimitive(sharedPreferences, keyFlow, key, defaultValue)

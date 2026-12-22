@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import logcat.LogPriority
+import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.category.interactor.GetCategories
 import tachiyomi.domain.history.interactor.GetHistory
@@ -35,6 +36,7 @@ class AccountAutoBackup(
     private val getLibraryManga: GetLibraryManga,
     private val getCategories: GetCategories,
     private val getHistory: GetHistory,
+    private val preferenceStore: PreferenceStore,
 ) {
 
     private val changes = Channel<Unit>(Channel.CONFLATED)
@@ -50,6 +52,7 @@ class AccountAutoBackup(
                 getLibraryManga.subscribe().map { },
                 getCategories.subscribe().map { },
                 getHistory.subscribe("").map { },
+                preferenceStore.changes(),
             ).collect { markChanged() }
         }
 
