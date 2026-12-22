@@ -73,20 +73,28 @@ class CommunitySync(
         false
     }
 
-    private companion object {
+    internal companion object {
         const val FILE_NAME = "account_sync.tachibk"
 
         /** The server stores 8 MiB of base64, which holds a little over 6 MB of backup. */
         const val MAX_BACKUP_BYTES = 6_000_000
 
+        /**
+         * The account carries the library, the shelves, the history and kone's own settings, which is what a
+         * new phone needs to come back the same. Extension stores and per-source settings stay on the phone:
+         * neither was asked for, and the store list is the only part of them a backup can hold anyway.
+         *
+         * Settings travel without the private ones, so the account's own sign-in token is never uploaded to
+         * the account it belongs to, and without app state, which is not a setting anyone chose.
+         */
         val BACKUP_OPTIONS = BackupOptions(
-            appSettings = false,
+            appSettings = true,
             extensionStores = false,
             sourceSettings = false,
         )
 
         val RESTORE_OPTIONS = RestoreOptions(
-            appSettings = false,
+            appSettings = true,
             extensionStores = false,
             sourceSettings = false,
         )
