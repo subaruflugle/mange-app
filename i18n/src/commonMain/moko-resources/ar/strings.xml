@@ -872,4 +872,14 @@
     <string name="community_replying_to">رد على %1$s</string>
     <string name="community_comment_spoiler_hidden">حرق. اضغط للعرض.</string>
     <string name="community_comment_deleted">تم حذف هذا التعليق</string>
+    <string name="community_admin_tab_users">المستخدمون</string>
+    <string name="community_admin_tab_maintenance">الصيانة</string>
+    <string name="community_admin_maintenance">وضع الصيانة</string>
+    <string name="community_admin_maintenance_message">الرسالة التي تظهر في التطبيق</string>
+    <string name="community_admin_maintenance_on">وضع الصيانة مفعّل</string>
+    <string name="community_admin_maintenance_off">وضع الصيانة متوقف</string>
+    <string name="community_admin_save">حفظ</string>
+    <string name="community_admin_delete_user">حذف الحساب</string>
+    <string name="community_admin_delete_confirm">حذف %1$s وكل ما يملكه؟ لا يمكن الرجوع في هذا.</string>
+    <string name="community_plan_until">حتى %1$s</string>
 </resources>

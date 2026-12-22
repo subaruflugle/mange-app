@@ -80,6 +80,16 @@
     <string name="community_admin_search">Search users</string>
     <string name="community_admin_no_users">No users found</string>
     <string name="community_admin_remove">Remove</string>
+    <string name="community_admin_tab_users">Users</string>
+    <string name="community_admin_tab_maintenance">Maintenance</string>
+    <string name="community_admin_maintenance">Maintenance mode</string>
+    <string name="community_admin_maintenance_message">Message shown in the app</string>
+    <string name="community_admin_maintenance_on">Maintenance mode is on</string>
+    <string name="community_admin_maintenance_off">Maintenance mode is off</string>
+    <string name="community_admin_save">Save</string>
+    <string name="community_admin_delete_user">Delete account</string>
+    <string name="community_admin_delete_confirm">Delete %1$s and everything it owns? This cannot be undone.</string>
+    <string name="community_plan_until">Until %1$s</string>
     <string name="community_error">Something went wrong</string>
     <string name="label_default">Default</string>
     <string name="label_warning">Warning</string>
