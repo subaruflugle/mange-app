@@ -373,11 +373,10 @@ class CommunityAccountViewModel(
 
     init {
         if (api.isSignedIn) refreshAccount()
-        state.update { it.copy(backup = backupState.last) }
     }
 
     val state: StateFlow<State>
-        field = MutableStateFlow(State())
+        field = MutableStateFlow(State(backup = backupState.last))
 
     fun signIn(username: String, password: String) = authenticate { api.signIn(username, password) }
 
