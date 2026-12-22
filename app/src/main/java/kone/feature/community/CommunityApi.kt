@@ -47,6 +47,22 @@ class CommunityApi(
     private val tokenPref = preferenceStore.getString(Preference.privateKey("community_token"), "")
     private val usernamePref = preferenceStore.getString(Preference.privateKey("community_username"), "")
 
+    // The plan the account last reported, kept so the daily download limit holds while the server is unreachable.
+    private val planPref = preferenceStore.getString(Preference.privateKey("community_plan"), "")
+    private val planUntilPref = preferenceStore.getLong(Preference.privateKey("community_plan_until"), 0L)
+    private val adminPref = preferenceStore.getBoolean(Preference.privateKey("community_admin"), false)
+
+    /** The signed-in account's plan: "monthly", "yearly", or empty when it has none. */
+    val cachedPlan: String
+        get() = planPref.get()
+
+    /** When the signed-in account's plan runs out, in epoch milliseconds; 0 when it has none. */
+    val cachedPlanUntil: Long
+        get() = planUntilPref.get()
+
+    val cachedAdmin: Boolean
+        get() = adminPref.get()
+
     val isSignedIn: Boolean
         get() = tokenPref.get().isNotEmpty()
 
@@ -60,6 +76,9 @@ class CommunityApi(
     fun signOut() {
         tokenPref.delete()
         usernamePref.delete()
+        planPref.delete()
+        planUntilPref.delete()
+        adminPref.delete()
     }
 
     private suspend fun authenticate(path: String, username: String, password: String) {
@@ -182,7 +201,15 @@ class CommunityApi(
     }
 
     /** Subscription state of the signed-in account in kone. */
-    suspend fun account(): Account = decode(call("GET", "/api/me").getValue("user").jsonObject)
+    suspend fun account(): Account = decode<Account>(call("GET", "/api/me").getValue("user").jsonObject).also {
+        adminPref.set(it.isAdmin)
+        planPref.set(it.proPlan.orEmpty())
+        planUntilPref.set(it.proUntil ?: 0L)
+    }
+
+    /** Takes [count] chapters from the day's download allowance; the answer says how many fit. */
+    suspend fun takeQuota(count: Int): Quota =
+        decode(call("POST", "/api/quota", buildJsonObject { put("use", count) }))
 
     /** Admin only: users of one of the two apps whose name starts with [query]. */
     suspend fun adminUsers(query: String, app: AdminApp): List<Account> {
@@ -351,6 +378,15 @@ data class Maintenance(
 )
 @Serializable
 private data class GrantResult(val user: Account)
+
+/** The day's download allowance: how many chapters a plan allows, and how many of them were just granted. */
+@Serializable
+data class Quota(
+    /** Null for the admin, who has no limit. */
+    val limit: Int? = null,
+    val used: Int = 0,
+    val granted: Int = 0,
+)
 
 enum class AdminApp(val id: String) {
     Koma("koma"),
