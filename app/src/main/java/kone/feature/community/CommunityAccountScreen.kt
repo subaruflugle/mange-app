@@ -72,7 +72,7 @@ fun CommunityAccountScreen(isGate: Boolean = false) {
         topBar = {
             AppBar(
                 title = stringResource(MR.strings.community_account),
-                navigateUp = if (isGate) null else navigator::pop,
+                navigateUp = if (isGate) null else ({ navigator.pop() }),
             )
         },
     ) { paddingValues ->
