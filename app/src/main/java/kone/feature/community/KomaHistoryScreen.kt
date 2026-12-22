@@ -140,6 +140,7 @@ class KomaHistoryViewModel(
     private val api: CommunityApi,
     private val historySync: HistorySync,
     private val komaHistoryMigration: KomaHistoryMigration,
+    private val komaImport: KomaBackupImport,
 ) : ViewModel() {
 
     val state: StateFlow<State>
@@ -157,11 +158,13 @@ class KomaHistoryViewModel(
 
     private suspend fun load() {
         try {
-            // What Koma read is only inside its backup: it becomes account history before the records show
+            // What Koma read is only inside its backup: it becomes account history before the records show,
+            // and the library and shelves it carried come over at the same time
             runCatching { komaHistoryMigration.migrate() }
+            runCatching { komaImport.import() }
             val records = api.allHistory()
             // What the other app read belongs in this device's history too
-            runCatching { historySync.import(records) }
+            runCatching { historySync.import(records.map(historySync::fromAccount)) }
             state.update { it.copy(items = records, error = null) }
         } catch (e: CancellationException) {
             throw e
