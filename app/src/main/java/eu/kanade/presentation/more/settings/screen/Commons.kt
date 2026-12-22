@@ -21,10 +21,10 @@ fun getCategoriesLabel(
     val context = LocalContext.current
 
     val includedCategories = included
-        .mapNotNull { id -> allCategories.find { it.id == id.toLong() } }
+        .mapNotNull { id -> id.toLongOrNull()?.let { wanted -> allCategories.find { it.id == wanted } } }
         .sortedBy { it.order }
     val excludedCategories = excluded
-        .mapNotNull { id -> allCategories.find { it.id == id.toLong() } }
+        .mapNotNull { id -> id.toLongOrNull()?.let { wanted -> allCategories.find { it.id == wanted } } }
         .sortedBy { it.order }
     val allExcluded = excludedCategories.size == allCategories.size
 
