@@ -122,6 +122,23 @@ class HistoryViewModel(
         return getNextChapters.await(onlyUnread = false).firstOrNull()
     }
 
+    /**
+     * Opens the work a history entry names.
+     *
+     * A work brought over from Koma whose source is not installed here has no page to open, so the screen searches
+     * for it instead of showing a stub that cannot load anything.
+     */
+    fun openManga(mangaId: Long) {
+        viewModelScope.launch {
+            val manga = getManga.await(mangaId)
+            if (manga != null && manga.source < 0) {
+                _events.send(Event.Search(manga.title))
+                return@launch
+            }
+            _events.send(Event.OpenManga(mangaId))
+        }
+    }
+
     fun getNextChapterForManga(mangaId: Long, chapterId: Long) {
         viewModelScope.launch {
             // A work brought over from Koma whose source is not installed here has nothing to read: the app
@@ -284,6 +301,9 @@ class HistoryViewModel(
 
     sealed interface Event {
         data class OpenChapter(val chapter: Chapter?) : Event
+
+        /** A work this device can open: the screen shows its page. */
+        data class OpenManga(val mangaId: Long) : Event
 
         /** A work this device cannot open: the screen looks for it instead. */
         data class Search(val query: String) : Event

@@ -41,7 +41,7 @@ fun HistoryTab() {
         state = state,
         snackbarHostState = snackbarHostState,
         onSearchQueryChange = viewModel::updateSearchQuery,
-        onClickCover = { navigator.push(MangaRoute(it)) },
+        onClickCover = viewModel::openManga,
         onClickResume = viewModel::getNextChapterForManga,
         onDialogChange = viewModel::setDialog,
         onClickFavorite = viewModel::addFavorite,
@@ -113,6 +113,7 @@ fun HistoryTab() {
                     snackbarHostState.showSnackbar(context.stringResource(MR.strings.clear_history_completed))
                 is HistoryViewModel.Event.OpenChapter -> openChapter(context, snackbarHostState, e.chapter)
                 is HistoryViewModel.Event.Search -> navigator.push(GlobalSearchRoute(searchQuery = e.query))
+                is HistoryViewModel.Event.OpenManga -> navigator.push(MangaRoute(e.mangaId))
             }
         }
     }
