@@ -43,6 +43,7 @@ import eu.kanade.tachiyomi.ui.more.NewUpdateScreen
 import eu.kanade.tachiyomi.ui.more.OnboardingScreen
 import eu.kanade.tachiyomi.ui.stats.StatsScreen
 import eu.kanade.tachiyomi.ui.webview.WebViewScreen
+import kone.feature.community.AssistantScreen
 import kone.feature.community.CommunityAccountScreen
 import kone.feature.community.CommunityAdminScreen
 import kone.feature.community.CommunityCommentsScreen
@@ -153,6 +154,9 @@ fun EntryProviderScope<NavKey>.appEntries() {
     }
     entry<CommunityAccountRoute> {
         CommunityAccountScreen()
+    }
+    entry<AssistantRoute> {
+        AssistantScreen()
     }
     entry<CommunityGateRoute> {
         CommunityAccountScreen(isGate = true)

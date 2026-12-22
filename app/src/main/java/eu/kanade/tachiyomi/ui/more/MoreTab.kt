@@ -21,6 +21,7 @@ import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.ui.home.TopLevelRoute
 import kone.core.navigation.AboutRoute
 import kone.core.navigation.CategoryRoute
+import kone.core.navigation.AssistantRoute
 import kone.core.navigation.CommunityAccountRoute
 import kone.core.navigation.DownloadQueueRoute
 import kone.core.navigation.KomaHistoryRoute
@@ -55,6 +56,7 @@ fun MoreTab() {
         },
         onClickSettings = { navigator.openSettings(twoPane = isTabletUi) },
         onClickAccount = { navigator.push(CommunityAccountRoute) },
+        onClickAssistant = { navigator.push(AssistantRoute) },
         onClickKomaHistory = { navigator.push(KomaHistoryRoute) },
         onClickSupport = { navigator.push(SupportUsRoute) },
         onClickAbout = { navigator.openSettings(AboutRoute, isTabletUi) },
