@@ -1,6 +1,5 @@
 package kone.feature.community
 
-import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -8,7 +7,7 @@ import org.junit.jupiter.api.Test
 class AccountSyncOptionsTest {
 
     @Test
-    fun `the account carries the settings and the shelves`() {
+    fun `the account carries the settings, the library and the shelves`() {
         val backup = CommunitySync.BACKUP_OPTIONS
 
         assertTrue(backup.libraryEntries)
@@ -36,25 +35,9 @@ class AccountSyncOptionsTest {
     }
 
     @Test
-    fun `a restored backup puts the settings back on a device that has no library yet`() {
-        val options = CommunitySync.restoreOptionsFor(libraryEmpty = true)
-
-        assertEquals(true, options.appSettings)
-        assertEquals(true, options.libraryEntries)
-        assertEquals(true, options.categories)
-    }
-
-    @Test
-    fun `a phone that already has his library keeps its own settings`() {
-        val options = CommunitySync.restoreOptionsFor(libraryEmpty = false)
-
-        assertFalse(options.appSettings)
-        assertEquals(true, options.libraryEntries)
-        assertEquals(true, options.categories)
-    }
-
-    @Test
-    fun `the upload always carries the settings the phone is running with`() {
-        assertTrue(CommunitySync.BACKUP_OPTIONS.appSettings)
+    fun `a restored copy puts the settings back as well as the library`() {
+        assertTrue(CommunitySync.RESTORE_OPTIONS.appSettings)
+        assertTrue(CommunitySync.RESTORE_OPTIONS.libraryEntries)
+        assertTrue(CommunitySync.RESTORE_OPTIONS.categories)
     }
 }

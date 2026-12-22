@@ -58,6 +58,7 @@ import kone.core.metro.AppCoroutineScope
 import kone.core.metro.GraphProvider
 import kone.core.migration.Migration
 import kone.core.migration.Migrator
+import kone.feature.community.AccountAutoBackup
 import kone.telemetry.TelemetryConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -111,6 +112,8 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
 
     @Inject @AppCoroutineScope
     private lateinit var scope: CoroutineScope
+
+    @Inject private lateinit var accountAutoBackup: AccountAutoBackup
 
     private val disableIncognitoReceiver = DisableIncognitoReceiver()
 
@@ -187,6 +190,10 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
             .launchIn(scope)
 
         setAppCompatDelegateThemeMode(uiPreferences.themeMode.get())
+
+        // The account keeps a copy of the library, the shelves, the history and the settings the way a backup
+        // file would: on start, after a change once it settles, and when the app goes to the background
+        accountAutoBackup.start(scope)
 
         // Updates widget update
         widgetManager.init(scope)
@@ -270,6 +277,7 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
 
     override fun onStop(owner: LifecycleOwner) {
         SecureActivityDelegate.onApplicationStopped(this)
+        accountAutoBackup.flush(scope)
     }
 
     override fun getPackageName(): String {

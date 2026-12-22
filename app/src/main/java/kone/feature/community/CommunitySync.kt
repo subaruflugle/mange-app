@@ -11,15 +11,21 @@ import eu.kanade.tachiyomi.data.backup.create.BackupOptions
 import eu.kanade.tachiyomi.data.backup.create.EmptyBackupException
 import eu.kanade.tachiyomi.data.backup.restore.BackupRestorer
 import eu.kanade.tachiyomi.data.backup.restore.RestoreOptions
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import logcat.LogPriority
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.interactor.GetLibraryManga
 import java.io.File
 import java.io.IOException
 
 /**
- * Keeps the library, reading progress and history in step with the account: what the account holds is merged
- * in first, then everything on this device is saved back.
+ * Keeps the library, the shelves, the history and the settings in step with the account.
+ *
+ * The two directions are separate on purpose. Reading the account's copy back is a convenience for a phone
+ * that has nothing yet; saving this phone's copy is the thing that must not be lost, so a copy that cannot be
+ * read back never stops the phone from writing its own over it.
  */
 @Inject
 @SingleIn(AppScope::class)
@@ -33,37 +39,76 @@ class CommunitySync(
     private val komaHistoryMigration: KomaHistoryMigration,
     private val komaImport: KomaBackupImport,
     private val getLibraryManga: GetLibraryManga,
+    private val backupState: AccountBackupState,
 ) {
 
+    /** The manual Sync: bring the account's copy in where that is safe, then save this phone's copy. */
     suspend fun sync() = withContext(Dispatchers.IO) {
-        val file = File(context.cacheDir, FILE_NAME)
-        try {
-            // Read before the restore below fills the library from the account
-            val libraryEmpty = getLibraryManga.await().isEmpty()
-            api.savedBackup()?.let { saved ->
-                file.writeBytes(saved)
-                backupRestorerFactory.create(notifier = notifier, isSync = true)
-                    .restore(Uri.fromFile(file), restoreOptionsFor(libraryEmpty))
+        // A copy that cannot be read back must not stop this phone's copy from being saved
+        runCatching { restoreIfEmpty() }
+            .onFailure {
+                if (it is CancellationException) throw it
+                logcat(LogPriority.ERROR, it)
             }
 
+        // What Koma read lives only in its own backup, so that becomes account history first, and the
+        // account's history then becomes history on this device
+        runCatching { komaHistoryMigration.migrate() }
+        runCatching { komaImport.import() }
+        runCatching { historySync.importFromAccount() }
+
+        upload()
+    }
+
+    /**
+     * Puts the account's copy on a phone that has no library yet - a fresh install - and leaves a phone that
+     * already has one alone, so its own settings and library are never replaced by an older copy.
+     */
+    suspend fun restoreIfEmpty(): Boolean = withContext(Dispatchers.IO) {
+        if (!api.isSignedIn) return@withContext false
+        if (getLibraryManga.await().isNotEmpty()) return@withContext false
+
+        val saved = api.savedBackup() ?: return@withContext false
+        val file = File(context.cacheDir, FILE_NAME)
+        try {
+            file.writeBytes(saved)
+            backupRestorerFactory.create(notifier = notifier, isSync = true)
+                .restore(Uri.fromFile(file), RESTORE_OPTIONS)
+            true
+        } finally {
+            file.delete()
+        }
+    }
+
+    /**
+     * Saves this phone's copy to the account and answers how many bytes went up, or 0 when there was nothing
+     * to save. It never sends an empty library: an account that holds his library must not be overwritten by a
+     * phone that has not restored it yet.
+     */
+    suspend fun upload(): Int = withContext(Dispatchers.IO) {
+        if (!api.isSignedIn) return@withContext 0
+        if (getLibraryManga.await().isEmpty()) return@withContext 0
+
+        val file = File(context.cacheDir, FILE_NAME)
+        try {
             file.delete()
             file.createNewFile()
 
-            // Nothing on this device to save yet: the account keeps what it holds and sync still succeeds
-            if (backupTo(file)) {
-                val backup = file.readBytes()
-                if (backup.size > MAX_BACKUP_BYTES) throw IOException("The backup is too large to save to the account")
+            // Nothing on this device to save yet: the account keeps what it holds
+            if (!backupTo(file)) return@withContext 0
+
+            val backup = file.readBytes()
+            if (backup.size > MAX_BACKUP_BYTES) throw IOException(TOO_LARGE)
+            try {
                 api.saveBackup(backup)
+                backupState.recordSaved(backup.size)
+                backup.size
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                backupState.recordFailure(e.message.orEmpty())
+                throw e
             }
-
-            // The reading history the account holds becomes history on this device; the backup above doesn't
-            // carry it, and a history that can't be read must not undo the library sync. What Koma read lives
-            // only in its own backup, so that becomes account history first.
-            runCatching { komaHistoryMigration.migrate() }
-
-            // Koma's own backup carries its library and shelves too, which the account records never held.
-            runCatching { komaImport.import() }
-            runCatching { historySync.importFromAccount() }
         } finally {
             file.delete()
         }
@@ -80,16 +125,10 @@ class CommunitySync(
     internal companion object {
         const val FILE_NAME = "account_sync.tachibk"
 
-        /**
-         * Settings come back only on a device that has no library yet: that is a fresh install, which is the
-         * one place they are wanted. A phone that already has his library keeps the settings it is running
-         * with, so a Sync cannot put back an older value over something changed since the last one.
-         */
-        fun restoreOptionsFor(libraryEmpty: Boolean): RestoreOptions =
-            RESTORE_OPTIONS.copy(appSettings = libraryEmpty)
-
         /** The server stores 8 MiB of base64, which holds a little over 6 MB of backup. */
         const val MAX_BACKUP_BYTES = 6_000_000
+
+        const val TOO_LARGE = "The backup is too large to save to the account"
 
         /**
          * The account carries the library, the shelves, the history and kone's own settings, which is what a
@@ -105,6 +144,11 @@ class CommunitySync(
             sourceSettings = false,
         )
 
+        /**
+         * Settings are restored, but only ever on a phone with no library yet: that is a fresh install, the one
+         * place they are wanted. A phone that already has his library keeps the settings it is running with,
+         * so a Sync cannot put an older value back over something changed since the last one.
+         */
         val RESTORE_OPTIONS = RestoreOptions(
             appSettings = true,
             extensionStores = false,
