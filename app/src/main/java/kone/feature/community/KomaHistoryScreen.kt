@@ -12,9 +12,11 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.zacsweers.metro.AppScope
@@ -24,12 +26,18 @@ import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.components.AppBar
+import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import kone.core.navigation.CommunityAccountRoute
 import kone.core.navigation.GlobalSearchRoute
 import kone.core.navigation.LocalNavigator
+import kone.core.navigation.MangaRoute
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import logcat.LogPriority
@@ -42,14 +50,28 @@ import java.util.Date
 
 /**
  * Reading history kept on the account, by either app: the work, the chapter and how far into it the read
- * got. A tap searches the title across the sources.
+ * got. A tap continues where the read stopped when this device can open that chapter, opens the work when it
+ * has to fetch its chapters first, and searches for it only when no installed source can read it.
  */
 @Composable
 fun KomaHistoryScreen() {
     val navigator = LocalNavigator.current
+    val context = LocalContext.current
     val viewModel = metroViewModel<KomaHistoryViewModel>()
     val state by viewModel.state.collectAsState()
     val dateFormat = DateFormat.getDateInstance(DateFormat.MEDIUM)
+
+    LaunchedEffect(Unit) {
+        viewModel.events.collectLatest { event ->
+            when (event) {
+                is KomaHistoryViewModel.Event.InChapter ->
+                    context.startActivity(ReaderActivity.newIntent(context, event.mangaId, event.chapterId))
+                is KomaHistoryViewModel.Event.AtWork -> navigator.push(MangaRoute(event.mangaId))
+                is KomaHistoryViewModel.Event.AtSearch ->
+                    navigator.push(GlobalSearchRoute(searchQuery = event.title))
+            }
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -89,7 +111,7 @@ fun KomaHistoryScreen() {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { navigator.push(GlobalSearchRoute(searchQuery = item.title)) }
+                        .clickable { viewModel.open(item) }
                         .padding(MaterialTheme.padding.medium),
                 ) {
                     Text(text = item.title, style = MaterialTheme.typography.titleMedium)
@@ -141,10 +163,26 @@ class KomaHistoryViewModel(
     private val historySync: HistorySync,
     private val komaHistoryMigration: KomaHistoryMigration,
     private val komaImport: KomaBackupImport,
+    private val readingPositions: ReadingPositions,
 ) : ViewModel() {
 
     val state: StateFlow<State>
         field = MutableStateFlow(State(isSignedIn = api.isSignedIn))
+
+    private val _events: Channel<Event> = Channel(Channel.UNLIMITED)
+    val events: Flow<Event> = _events.receiveAsFlow()
+
+    /** Opens the position [record] names where this device can show it. */
+    fun open(record: HistoryRecord) {
+        viewModelScope.launch {
+            when (val target = readingPositions.targetOf(record)) {
+                is ReadingPositions.Target.InChapter ->
+                    _events.send(Event.InChapter(target.chapter.mangaId, target.chapter.id))
+                is ReadingPositions.Target.AtWork -> _events.send(Event.AtWork(target.mangaId))
+                is ReadingPositions.Target.AtSearch -> _events.send(Event.AtSearch(target.title))
+            }
+        }
+    }
 
     init {
         viewModelScope.launch {
@@ -179,4 +217,15 @@ class KomaHistoryViewModel(
         val items: List<HistoryRecord> = emptyList(),
         val error: String? = null,
     )
+
+    sealed interface Event {
+        /** A chapter this device can read: open it at the page it was left on. */
+        data class InChapter(val mangaId: Long, val chapterId: Long) : Event
+
+        /** A work whose chapters this device has to fetch first. */
+        data class AtWork(val mangaId: Long) : Event
+
+        /** A work no installed source can read. */
+        data class AtSearch(val title: String) : Event
+    }
 }
