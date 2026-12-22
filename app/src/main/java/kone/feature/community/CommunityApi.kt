@@ -376,6 +376,7 @@ data class Maintenance(
     val maintenance: Boolean = false,
     val message: String? = null,
 )
+
 @Serializable
 private data class GrantResult(val user: Account)
 
