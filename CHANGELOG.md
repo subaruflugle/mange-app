@@ -14,6 +14,7 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 ### Added
 - Open a reading position where it was left: a history entry opens its chapter at the page it stopped on, opens the work itself when its chapters have to be fetched first, and searches only when no installed source can read it
 - Carry the chapter's name, number and URL from Koma's backup into the account's history records, so a position read in Koma resumes in the chapter it was read in
+- Ask the manga and manhwa assistant from the More tab, the way Koma has it
 - Show the community rating on the manga details page, and let the reader rate the work from the reader menu
 - Show the plan, the follow counts and the way to subscribe on the account page
 - Add accounts with comments, ratings and subscriptions, and sync your library and reading history with your account
