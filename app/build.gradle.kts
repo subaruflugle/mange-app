@@ -37,8 +37,8 @@ android {
     defaultConfig {
         applicationId = "app.kone"
 
-        versionCode = 45
-        versionName = "1.0.7"
+        versionCode = 46
+        versionName = "1.0.8"
 
         buildConfigField("boolean", "TELEMETRY_INCLUDED", "${Config.includeTelemetry}")
         buildConfigField("boolean", "UPDATER_ENABLED", "${Config.enableUpdater}")
