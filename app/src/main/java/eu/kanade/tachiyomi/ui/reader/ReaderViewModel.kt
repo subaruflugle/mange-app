@@ -54,6 +54,7 @@ import eu.kanade.tachiyomi.util.storage.cacheImageDir
 import eu.kanade.tachiyomi.util.system.activeNetworkState
 import kone.core.metro.AppCoroutineScope
 import kone.data.cache.ChapterCache
+import kone.feature.community.HistoryPusher
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -127,6 +128,7 @@ class ReaderViewModel(
     private val coverCache: CoverCache,
     private val chapterCache: ChapterCache,
     private val downloadCache: DownloadCache,
+    private val historyPusher: HistoryPusher,
 ) : ViewModel() {
 
     @AssistedFactory
@@ -755,6 +757,15 @@ class ReaderViewModel(
             chapterReadStartTime = null
 
             upsertHistory.await(HistoryUpdate(chapterId, endTime, sessionReadDuration))
+
+            // Same position to the account, so the other app can pick it up
+            historyPusher.pushProgress(
+                mangaId = mangaId,
+                chapter = readerChapter.chapter,
+                page = readerChapter.chapter.lastPageRead,
+                pages = readerChapter.pages?.size ?: 0,
+                read = readerChapter.chapter.read,
+            )
         }
     }
 

@@ -12,6 +12,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -24,11 +25,9 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
-import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.security.MessageDigest
 import java.util.Locale
-import java.util.zip.ZipInputStream
 
 /**
  * The user's account on the accounts server, and the ratings and comments that live under it.
@@ -131,23 +130,36 @@ class CommunityApi(
         call("DELETE", "/api/comments/$commentId")
     }
 
-    /**
-     * What the Koma app saved to this account, newest first. Only read from: Koma keeps its own copy and a
-     * different backup format, so nothing is written back.
-     */
-    suspend fun komaHistory(): List<KomaHistoryItem> {
-        val saved = call("GET", "/api/progress", forKoma = true)["data"]?.jsonPrimitive?.contentOrNull
-        if (saved.isNullOrEmpty()) return emptyList()
-
-        return withContext(Dispatchers.IO) {
-            ZipInputStream(ByteArrayInputStream(Base64.decode(saved, Base64.NO_WRAP))).use { zip ->
-                generateSequence { zip.nextEntry }
-                    .firstOrNull { it.name == KOMA_HISTORY_ENTRY }
-                    ?.let { parser.decodeFromString<List<KomaHistoryItem>>(zip.readBytes().decodeToString()) }
-                    .orEmpty()
-                    .sortedByDescending { it.updatedAt }
-            }
+    /** One page of the account's history, newest first, or only what changed since [since]. */
+    suspend fun history(limit: Int = HISTORY_PAGE_MAX, cursor: String? = null, since: Long? = null): HistoryPage {
+        val query = buildString {
+            append("/api/history?limit=").append(limit)
+            cursor?.let { append("&cursor=").append(java.net.URLEncoder.encode(it, "UTF-8")) }
+            since?.let { append("&since=").append(it) }
         }
+        return decode(call("GET", query))
+    }
+
+    /** Every history record on the account, newest first. */
+    suspend fun allHistory(): List<HistoryRecord> {
+        val records = LinkedHashMap<String, HistoryRecord>()
+        var cursor: String? = null
+        var pages = 0
+        do {
+            val page = history(cursor = cursor)
+            page.records.forEach { records[it.workId ?: it.title] = it }
+            cursor = page.next
+        } while (cursor != null && ++pages < MAX_HISTORY_PAGES)
+        return records.values.toList()
+    }
+
+    /**
+     * Saves reading positions to the account in one call. The server keeps the newest record per work and
+     * answers with what it now holds.
+     */
+    suspend fun pushHistory(records: List<JsonObject>): HistoryPush {
+        val body = buildJsonObject { put("records", JsonArray(records)) }
+        return decode(call("POST", "/api/history", body))
     }
 
     /** Subscription state of the signed-in account in kone. */
@@ -169,16 +181,16 @@ class CommunityApi(
         return decode<GrantResult>(call("POST", "/api/admin/pro", body)).user
     }
 
-    /** The backup kone last saved to this account, or null when there is none. */
+    /** The .tachibk backup kone last saved to this account, or null when there is none. */
     suspend fun savedBackup(): ByteArray? {
-        val saved = call("GET", "/api/progress")["data"]?.jsonPrimitive?.contentOrNull
+        val saved = call("GET", BACKUP_PATH)["data"]?.jsonPrimitive?.contentOrNull
         if (saved.isNullOrEmpty()) return null
         return withContext(Dispatchers.Default) { Base64.decode(saved, Base64.NO_WRAP) }
     }
 
     suspend fun saveBackup(backup: ByteArray) {
         val encoded = withContext(Dispatchers.Default) { Base64.encodeToString(backup, Base64.NO_WRAP) }
-        call("PUT", "/api/progress", buildJsonObject { put("data", encoded) })
+        call("PUT", BACKUP_PATH, buildJsonObject { put("data", encoded) })
     }
 
     private inline fun <reified T> decode(json: JsonObject): T = parser.decodeFromJsonElement(json)
@@ -188,12 +200,11 @@ class CommunityApi(
         path: String,
         body: JsonObject? = null,
         authenticated: Boolean = true,
-        forKoma: Boolean = false,
     ): JsonObject = withContext(Dispatchers.IO) {
         val request = Request.Builder()
             .url(SERVER_URL + path)
             .header("X-Koma", "1")
-            .apply { if (!forKoma) header("X-App", "kone") }
+            .header("X-App", "kone")
             .apply {
                 if (authenticated) header("Authorization", "Bearer ${tokenPref.get()}")
                 val requestBody = (body?.toString() ?: "{}").toRequestBody(JSON_MEDIA_TYPE)
@@ -218,7 +229,9 @@ class CommunityApi(
     private companion object {
         const val SERVER_URL = "https://mango-accounts.adhm60160.workers.dev"
         const val SOURCE_NAME = "kone"
-        const val KOMA_HISTORY_ENTRY = "history"
+        const val BACKUP_PATH = "/api/backup/tachibk"
+        const val HISTORY_PAGE_MAX = 100
+        const val MAX_HISTORY_PAGES = 20
         const val MAX_KEY_LENGTH = 512
         val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
     }
@@ -281,12 +294,46 @@ enum class Plan(val id: String) {
 }
 
 @Serializable
-data class KomaHistoryItem(
-    @SerialName("updated_at") val updatedAt: Long = 0,
-    val manga: KomaManga,
+data class HistoryPage(
+    val records: List<HistoryRecord> = emptyList(),
+    val next: String? = null,
+    val deleted: List<DeletedHistory> = emptyList(),
 )
 
 @Serializable
-data class KomaManga(
-    val title: String,
+data class DeletedHistory(
+    @SerialName("work_id") val workId: String = "",
+    @SerialName("deleted_at") val deletedAt: Long = 0,
+)
+
+@Serializable
+data class HistoryPush(
+    val saved: Int = 0,
+    val stale: Int = 0,
+    val records: List<HistoryRecord> = emptyList(),
+)
+
+/** One work's reading position on the account. Every field but the title can be missing. */
+@Serializable
+data class HistoryRecord(
+    @SerialName("work_id") val workId: String? = null,
+    val title: String = "",
+    val source: String? = null,
+    @SerialName("source_id") val sourceId: String? = null,
+    val chapter: HistoryChapter? = null,
+    val page: Int? = null,
+    val pages: Int? = null,
+    val percent: Double? = null,
+    val read: Boolean? = null,
+    @SerialName("updated_at") val updatedAt: Long? = null,
+    @SerialName("server_updated_at") val serverUpdatedAt: Long? = null,
+    @SerialName("created_at") val createdAt: Long? = null,
+)
+
+@Serializable
+data class HistoryChapter(
+    val id: String? = null,
+    val name: String? = null,
+    val number: String? = null,
+    val url: String? = null,
 )

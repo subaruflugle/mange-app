@@ -46,6 +46,9 @@
     <string name="community_whatsapp">WhatsApp</string>
     <string name="community_sign_out">Sign out</string>
     <string name="community_koma_history">Koma history</string>
+    <string name="community_history_number">#%1$s</string>
+    <string name="community_history_page">Page %1$d of %2$d</string>
+    <string name="community_history_percent">%1$d%% read</string>
     <string name="community_comments_short">Comments</string>
     <string name="community_comments">Comments and ratings</string>
     <string name="community_sign_in_required">Sign in to rate and comment</string>

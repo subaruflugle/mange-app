@@ -27,6 +27,7 @@ class CommunitySync(
     private val backupCreatorFactory: BackupCreator.Factory,
     private val backupRestorerFactory: BackupRestorer.Factory,
     private val notifier: BackupNotifier,
+    private val historySync: HistorySync,
 ) {
 
     suspend fun sync() = withContext(Dispatchers.IO) {
@@ -45,6 +46,10 @@ class CommunitySync(
             val backup = file.readBytes()
             if (backup.size > MAX_BACKUP_BYTES) throw IOException("The backup is too large to save to the account")
             api.saveBackup(backup)
+
+            // The reading history the account holds becomes history on this device; the backup above doesn't
+            // carry it, and a history that can't be read must not undo the library sync.
+            runCatching { historySync.importFromAccount() }
         } finally {
             file.delete()
         }
