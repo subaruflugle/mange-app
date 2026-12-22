@@ -242,9 +242,10 @@ private fun AccountHeader(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-    if (!profile?.bio.isNullOrBlank()) {
+    val about = profile?.bio
+    if (!about.isNullOrBlank()) {
         Text(
-            text = profile.bio,
+            text = about,
             style = MaterialTheme.typography.bodyMedium,
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium),
