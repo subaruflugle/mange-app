@@ -1,8 +1,8 @@
 package kone.feature.community
 
-import java.text.Bidi
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
+import java.text.Bidi
 
 class KomaHistoryRowTest {
 
