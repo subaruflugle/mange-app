@@ -19,6 +19,7 @@ import eu.kanade.tachiyomi.ui.home.TopLevelRoute
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import kone.core.navigation.CategoryRoute
+import kone.core.navigation.GlobalSearchRoute
 import kone.core.navigation.LocalNavigator
 import kone.core.navigation.MangaRoute
 import kone.feature.migration.dialog.MigrateMangaDialog
@@ -111,6 +112,7 @@ fun HistoryTab() {
                 HistoryViewModel.Event.HistoryCleared ->
                     snackbarHostState.showSnackbar(context.stringResource(MR.strings.clear_history_completed))
                 is HistoryViewModel.Event.OpenChapter -> openChapter(context, snackbarHostState, e.chapter)
+                is HistoryViewModel.Event.Search -> navigator.push(GlobalSearchRoute(searchQuery = e.query))
             }
         }
     }
