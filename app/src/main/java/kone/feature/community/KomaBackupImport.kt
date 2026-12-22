@@ -84,7 +84,7 @@ class KomaBackupImport(
         if (backup == null) return@withContext 0
 
         val sections = readSections(backup)
-        if (sections.isEmpty()) return@withContext 0
+        if (sections.isEmpty) return@withContext 0
 
         val sources = sourceManager.getAll().associateBy { it.name.lowercase(Locale.ROOT) }
         val shelves = importCategories(sections.categories)
@@ -225,7 +225,10 @@ class KomaBackupImport(
         val categories: List<JsonObject>,
         val favourites: List<JsonObject>,
         val history: List<JsonObject>,
-    )
+    ) {
+        val isEmpty: Boolean
+            get() = categories.isEmpty() && favourites.isEmpty() && history.isEmpty()
+    }
 
     private companion object {
         const val IMPORTED_KEY = "community_koma_backup_imported"
