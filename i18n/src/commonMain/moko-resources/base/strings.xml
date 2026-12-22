@@ -90,6 +90,11 @@
     <string name="community_admin_delete_user">Delete account</string>
     <string name="community_admin_delete_confirm">Delete %1$s and everything it owns? This cannot be undone.</string>
     <string name="community_plan_until">Until %1$s</string>
+    <string name="community_following">Following</string>
+    <string name="community_followers">Followers</string>
+    <string name="community_pro_title">Pro</string>
+    <string name="community_pro_summary">More downloads a day: 140 chapters on the monthly plan, 700 on the yearly one.</string>
+    <string name="community_pro_contact">Message @MotgerNot on Telegram to turn it on</string>
     <string name="community_download_limit">You have reached the daily download limit (%1$d chapters). Continue tomorrow, or subscribe for a higher limit.</string>
     <string name="community_download_limit_partial">Downloaded the %1$d chapters left in the daily limit. The rest can wait until tomorrow.</string>
     <string name="community_error">Something went wrong</string>

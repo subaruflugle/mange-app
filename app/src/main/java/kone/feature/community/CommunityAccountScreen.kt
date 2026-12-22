@@ -1,15 +1,23 @@
 package kone.feature.community
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -20,9 +28,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.zacsweers.metro.AppScope
@@ -46,7 +59,8 @@ import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 
 /**
- * The account screen: signing in, creating an account, and the subscription state of the one signed in.
+ * The account screen: signing in, creating an account, and the account itself once signed in - its picture, its
+ * plan, how many accounts it follows, the way to subscribe, and signing out.
  *
  * @param isGate true when this screen is the whole app for now, as on a fresh install: there is nothing behind
  * it to go back to, and it closes itself once an account is in.
@@ -77,9 +91,11 @@ fun CommunityAccountScreen(isGate: Boolean = false) {
         },
     ) { paddingValues ->
         Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
             modifier = Modifier
                 .padding(paddingValues)
+                .verticalScroll(rememberScrollState())
                 .padding(MaterialTheme.padding.medium),
         ) {
             if (isGate && username.isEmpty()) {
@@ -89,16 +105,13 @@ fun CommunityAccountScreen(isGate: Boolean = false) {
                 )
             }
             if (username.isNotEmpty()) {
-                Text(text = stringResource(MR.strings.community_signed_in_as, username))
-                val account = state.account
-                if (account != null) {
-                    Text(text = subscriptionText(account))
-                }
+                AccountHeader(username = username, account = state.account, profile = state.profile)
                 state.message?.let { Text(text = it.ifEmpty { stringResource(MR.strings.community_error) }) }
+                SubscriptionPlans()
                 Button(onClick = viewModel::sync, enabled = !state.isLoading) {
                     Text(text = stringResource(MR.strings.community_sync))
                 }
-                if (account?.isAdmin == true) {
+                if (state.account?.isAdmin == true) {
                     OutlinedButton(onClick = { navigator.push(CommunityAdminRoute) }) {
                         Text(text = stringResource(MR.strings.community_admin_panel))
                     }
@@ -148,6 +161,101 @@ fun CommunityAccountScreen(isGate: Boolean = false) {
     }
 }
 
+/** The signed-in account at the top of the screen: its picture, its name, its plan and its follow counts. */
+@Composable
+private fun AccountHeader(username: String, account: Account?, profile: Profile?) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .padding(top = MaterialTheme.padding.medium)
+            .size(96.dp)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.primaryContainer),
+    ) {
+        Text(
+            text = username.take(1).uppercase(),
+            style = MaterialTheme.typography.displaySmall,
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
+        )
+    }
+    Text(text = username, style = MaterialTheme.typography.headlineSmall)
+    if (account != null) {
+        Text(text = subscriptionText(account), style = MaterialTheme.typography.bodyLarge)
+    }
+    if (profile != null) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.large),
+            modifier = Modifier.padding(vertical = MaterialTheme.padding.small),
+        ) {
+            FollowCount(
+                count = profile.following,
+                label = stringResource(MR.strings.community_following),
+            )
+            FollowCount(
+                count = profile.followers,
+                label = stringResource(MR.strings.community_followers),
+            )
+        }
+    }
+}
+
+@Composable
+private fun FollowCount(count: Int, label: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(text = count.toString(), style = MaterialTheme.typography.titleLarge)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** What Pro gives and the two plans; either card opens the admin on Telegram, who turns the plan on. */
+@Composable
+private fun SubscriptionPlans() {
+    val uriHandler = LocalUriHandler.current
+    Text(
+        text = stringResource(MR.strings.community_pro_title),
+        style = MaterialTheme.typography.titleMedium,
+        textAlign = TextAlign.Start,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = MaterialTheme.padding.medium),
+    )
+    Text(
+        text = stringResource(MR.strings.community_pro_summary),
+        style = MaterialTheme.typography.bodyMedium,
+        textAlign = TextAlign.Start,
+        modifier = Modifier.fillMaxWidth(),
+    )
+    PlanCard(
+        title = stringResource(MR.strings.community_plan_monthly),
+        onClick = { uriHandler.openUri(TELEGRAM_URL) },
+    )
+    PlanCard(
+        title = stringResource(MR.strings.community_plan_yearly),
+        onClick = { uriHandler.openUri(TELEGRAM_URL) },
+    )
+}
+
+@Composable
+private fun PlanCard(title: String, onClick: () -> Unit) {
+    OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .clickable(onClick = onClick)
+                .padding(MaterialTheme.padding.medium),
+        ) {
+            Text(text = title, style = MaterialTheme.typography.titleMedium)
+            Text(
+                text = stringResource(MR.strings.community_pro_contact),
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+    }
+}
+
 @Composable
 internal fun subscriptionText(account: Account): String {
     val plan = when {
@@ -158,6 +266,8 @@ internal fun subscriptionText(account: Account): String {
     }
     return stringResource(MR.strings.community_subscription, plan)
 }
+
+private const val TELEGRAM_URL = "https://t.me/MotgerNot"
 
 @Inject
 @ViewModelKey
@@ -212,6 +322,14 @@ class CommunityAccountViewModel(
             } catch (_: Exception) {
                 // The status is only shown, so it stays hidden until the next visit
             }
+            try {
+                val profile = api.myProfile()
+                state.update { it.copy(profile = profile) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // The counts are only shown, so they stay hidden until the next visit
+            }
         }
     }
 
@@ -240,5 +358,6 @@ class CommunityAccountViewModel(
         val error: String? = null,
         val message: String? = null,
         val account: Account? = null,
+        val profile: Profile? = null,
     )
 }

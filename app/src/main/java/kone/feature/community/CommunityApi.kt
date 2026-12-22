@@ -213,6 +213,11 @@ class CommunityApi(
         planUntilPref.set(it.proUntil ?: 0L)
     }
 
+    /** The signed-in account's own profile: how many accounts it follows and how many follow it. */
+    suspend fun myProfile(): Profile = decode(
+        call("GET", "/api/users/${usernamePref.get().lowercase(Locale.ROOT)}").getValue("profile").jsonObject,
+    )
+
     /** Takes [count] chapters from the day's download allowance; the answer says how many fit. */
     suspend fun takeQuota(count: Int): Quota =
         decode(call("POST", "/api/quota", buildJsonObject { put("use", count) }))
@@ -371,6 +376,13 @@ data class Account(
     val pro: Boolean = false,
     val proPlan: String? = null,
     val proUntil: Long? = null,
+)
+
+/** What a profile says about following; the rest of it belongs to screens kone does not have. */
+@Serializable
+data class Profile(
+    val followers: Int = 0,
+    val following: Int = 0,
 )
 
 /** The server's maintenance state: whether the apps are stopped, and the message they show while they are. */
