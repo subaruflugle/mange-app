@@ -38,7 +38,10 @@ import java.io.IOException
 import java.text.DateFormat
 import java.util.Date
 
-/** Reading history saved by the Koma app on the same account; a tap searches the title across the sources. */
+/**
+ * Reading history kept on the account, by either app: the work, the chapter and how far into it the read
+ * got. A tap searches the title across the sources.
+ */
 @Composable
 fun KomaHistoryScreen() {
     val navigator = LocalNavigator.current
@@ -76,14 +79,22 @@ fun KomaHistoryScreen() {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { navigator.push(GlobalSearchRoute(searchQuery = item.manga.title)) }
+                        .clickable { navigator.push(GlobalSearchRoute(searchQuery = item.title)) }
                         .padding(MaterialTheme.padding.medium),
                 ) {
-                    Text(text = item.manga.title, style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        text = dateFormat.format(Date(item.updatedAt)),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
+                    Text(text = item.title, style = MaterialTheme.typography.titleMedium)
+                    item.chapterLabel()?.let {
+                        Text(text = it, style = MaterialTheme.typography.bodyMedium)
+                    }
+                    item.progressLabel()?.let {
+                        Text(text = it, style = MaterialTheme.typography.bodySmall)
+                    }
+                    item.updatedAt?.let {
+                        Text(
+                            text = dateFormat.format(Date(it)),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
                 }
                 HorizontalDivider()
             }
@@ -91,11 +102,33 @@ fun KomaHistoryScreen() {
     }
 }
 
+/** The chapter as the app that read it names it: its title, or its number when it has no title. */
+@Composable
+private fun HistoryRecord.chapterLabel(): String? {
+    val chapter = chapter ?: return null
+    chapter.name?.takeIf { it.isNotBlank() }?.let { return it }
+    chapter.number?.takeIf { it.isNotBlank() }?.let { return stringResource(MR.strings.community_history_number, it) }
+    return null
+}
+
+/** How far into the chapter the read got, when the account knows. */
+@Composable
+private fun HistoryRecord.progressLabel(): String? {
+    val page = page
+    val pages = pages
+    if (page != null && pages != null && pages > 0) {
+        return stringResource(MR.strings.community_history_page, page + 1, pages)
+    }
+    val fraction = percent ?: page?.let { p -> pages?.takeIf { it > 0 }?.let { p.toDouble() / it } }
+    return fraction?.let { stringResource(MR.strings.community_history_percent, (it * 100).toInt()) }
+}
+
 @Inject
 @ViewModelKey
 @ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
 class KomaHistoryViewModel(
     private val api: CommunityApi,
+    private val historySync: HistorySync,
 ) : ViewModel() {
 
     val state: StateFlow<State>
@@ -113,8 +146,10 @@ class KomaHistoryViewModel(
 
     private suspend fun load() {
         try {
-            val items = api.komaHistory()
-            state.update { it.copy(items = items, error = null) }
+            val records = api.allHistory()
+            // What the other app read belongs in this device's history too
+            runCatching { historySync.import(records) }
+            state.update { it.copy(items = records, error = null) }
         } catch (e: IOException) {
             state.update { it.copy(error = e.message.orEmpty()) }
         }
@@ -122,7 +157,7 @@ class KomaHistoryViewModel(
 
     data class State(
         val isSignedIn: Boolean,
-        val items: List<KomaHistoryItem> = emptyList(),
+        val items: List<HistoryRecord> = emptyList(),
         val error: String? = null,
     )
 }
