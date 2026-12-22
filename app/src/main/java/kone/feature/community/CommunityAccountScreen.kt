@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -31,12 +33,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
+import coil3.compose.AsyncImage
 import androidx.lifecycle.viewModelScope
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesIntoMap
@@ -73,6 +77,7 @@ fun CommunityAccountScreen(isGate: Boolean = false) {
     val state by viewModel.state.collectAsState()
     var name by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
+    var showEdit by rememberSaveable { mutableStateOf(false) }
 
     if (isGate) {
         // The app needs an account, so the gate is not a screen that can be dismissed.
@@ -105,7 +110,18 @@ fun CommunityAccountScreen(isGate: Boolean = false) {
                 )
             }
             if (username.isNotEmpty()) {
-                AccountHeader(username = username, account = state.account, profile = state.profile)
+                AccountHeader(
+                    username = username,
+                    account = state.account,
+                    profile = state.profile,
+                    avatarUrl = state.avatarUrl,
+                    coverUrl = state.coverUrl,
+                )
+                if (state.profile != null) {
+                    OutlinedButton(onClick = { showEdit = true }) {
+                        Text(text = stringResource(MR.strings.community_edit))
+                    }
+                }
                 state.message?.let { Text(text = it.ifEmpty { stringResource(MR.strings.community_error) }) }
                 SubscriptionPlans()
                 Button(onClick = viewModel::sync, enabled = !state.isLoading) {
@@ -118,6 +134,20 @@ fun CommunityAccountScreen(isGate: Boolean = false) {
                 }
                 OutlinedButton(onClick = viewModel::signOut) {
                     Text(text = stringResource(MR.strings.community_sign_out))
+                }
+                val profile = state.profile
+                if (showEdit && profile != null) {
+                    AccountEditDialog(
+                        display = profile.display,
+                        bio = profile.bio,
+                        onSave = { display, bio ->
+                            viewModel.saveProfile(display, bio)
+                            showEdit = false
+                        },
+                        onUpload = viewModel::uploadImage,
+                        onRemove = viewModel::removeImage,
+                        onDismiss = { showEdit = false },
+                    )
                 }
             } else {
                 OutlinedTextField(
@@ -161,9 +191,26 @@ fun CommunityAccountScreen(isGate: Boolean = false) {
     }
 }
 
-/** The signed-in account at the top of the screen: its picture, its name, its plan and its follow counts. */
+/** The signed-in account at the top of the screen: its banner, its picture, its name, its plan and its counts. */
 @Composable
-private fun AccountHeader(username: String, account: Account?, profile: Profile?) {
+private fun AccountHeader(
+    username: String,
+    account: Account?,
+    profile: Profile?,
+    avatarUrl: String?,
+    coverUrl: String?,
+) {
+    if (coverUrl != null) {
+        AsyncImage(
+            model = coverUrl,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(150.dp)
+                .clip(MaterialTheme.shapes.large),
+        )
+    }
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
@@ -172,13 +219,37 @@ private fun AccountHeader(username: String, account: Account?, profile: Profile?
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.primaryContainer),
     ) {
+        if (avatarUrl != null) {
+            AsyncImage(
+                model = avatarUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Text(
+                text = username.take(1).uppercase(),
+                style = MaterialTheme.typography.displaySmall,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+        }
+    }
+    Text(text = profile?.display ?: username, style = MaterialTheme.typography.headlineSmall)
+    if (!profile?.display.isNullOrBlank()) {
         Text(
-            text = username.take(1).uppercase(),
-            style = MaterialTheme.typography.displaySmall,
-            color = MaterialTheme.colorScheme.onPrimaryContainer,
+            text = "@$username",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-    Text(text = username, style = MaterialTheme.typography.headlineSmall)
+    if (!profile?.bio.isNullOrBlank()) {
+        Text(
+            text = profile.bio,
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium),
+        )
+    }
     if (account != null) {
         Text(text = subscriptionText(account), style = MaterialTheme.typography.bodyLarge)
     }
@@ -312,6 +383,35 @@ class CommunityAccountViewModel(
         }
     }
 
+    fun saveProfile(display: String?, bio: String?) = applyProfile { api.editProfile(display, bio) }
+
+    fun uploadImage(kind: String, jpeg: ByteArray) = applyProfile { api.uploadImage(kind, jpeg) }
+
+    fun removeImage(kind: String) = applyProfile { api.deleteImage(kind) }
+
+    /** Runs a change to the account and shows the profile the server answers with, pictures included. */
+    private fun applyProfile(request: suspend () -> Profile) {
+        state.update { it.copy(isLoading = true) }
+        viewModelScope.launch {
+            try {
+                val profile = request()
+                state.update {
+                    it.copy(
+                        profile = profile,
+                        avatarUrl = api.avatarUrl(profile.username, profile.avatarVersion),
+                        coverUrl = api.coverUrl(profile.username, profile.coverVersion),
+                        isLoading = false,
+                        message = null,
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                state.update { it.copy(isLoading = false, message = e.message.orEmpty()) }
+            }
+        }
+    }
+
     private fun refreshAccount() {
         viewModelScope.launch {
             try {
@@ -324,7 +424,13 @@ class CommunityAccountViewModel(
             }
             try {
                 val profile = api.myProfile()
-                state.update { it.copy(profile = profile) }
+                state.update {
+                    it.copy(
+                        profile = profile,
+                        avatarUrl = api.avatarUrl(profile.username, profile.avatarVersion),
+                        coverUrl = api.coverUrl(profile.username, profile.coverVersion),
+                    )
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -359,5 +465,7 @@ class CommunityAccountViewModel(
         val message: String? = null,
         val account: Account? = null,
         val profile: Profile? = null,
+        val avatarUrl: String? = null,
+        val coverUrl: String? = null,
     )
 }

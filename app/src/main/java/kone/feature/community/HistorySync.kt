@@ -4,15 +4,22 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.source.Source
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import logcat.LogPriority
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.model.ChapterUpdate
 import tachiyomi.domain.chapter.repository.ChapterRepository
 import tachiyomi.domain.history.model.HistoryUpdate
 import tachiyomi.domain.history.repository.HistoryRepository
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.manga.model.MangaUpdate
 import tachiyomi.domain.manga.repository.MangaRepository
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.source.service.SourceManager
 import kotlin.time.Instant
 
@@ -36,7 +43,46 @@ class HistorySync(
 ) {
 
     /** Pulls the account's history and merges it into the local one. Returns how many entries were merged. */
-    suspend fun importFromAccount(): Int = import(api.allHistory().map(::fromAccount))
+    suspend fun importFromAccount(): Int {
+        val covers = coversInKomaBackup()
+        val records = api.allHistory().map(::fromAccount).map { record ->
+            val cover = record.cover ?: covers[record.workId]
+            if (cover.isNullOrBlank()) record else record.copy(cover = cover)
+        }
+        return import(records)
+    }
+
+    /**
+     * The covers Koma's own backup carries, by the account's work id.
+     *
+     * The account's history records say what was read and how far, but not what the work looks like, so a row
+     * built from one would have no picture. Koma's backup, which the account also holds, names the cover of every
+     * work it saved, and this reads those instead of inventing one.
+     */
+    private suspend fun coversInKomaBackup(): Map<String, String> = try {
+        val backup = api.savedProgress()
+        val sections = backup?.let { KomaBackup.read(it) }
+        if (sections == null) {
+            emptyMap()
+        } else {
+            buildMap {
+                (sections.history + sections.favourites).forEach { entry ->
+                    val manga = entry["manga"] as? JsonObject ?: return@forEach
+                    val title = (manga["title"] as? JsonPrimitive)?.contentOrNull
+                    val cover = (manga["cover_url"] as? JsonPrimitive)?.contentOrNull
+                    if (!title.isNullOrBlank() && !cover.isNullOrBlank()) {
+                        put(api.workIdOf(title), cover)
+                    }
+                }
+            }
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        // Without the backup the rows simply have no picture, which is how they were before
+        logcat(LogPriority.ERROR, e)
+        emptyMap()
+    }
 
     /** The account's own record of a position, as the import reads it. */
     fun fromAccount(record: HistoryRecord): ImportedHistory = ImportedHistory(
@@ -91,7 +137,15 @@ class HistorySync(
     private suspend fun stubManga(record: ImportedHistory, sources: Map<String, Source>): Manga? {
         val sourceId = sourceIdOf(record.sourceName, sources)
         val url = record.mangaUrl?.takeIf { it.isNotBlank() } ?: "kone-koma://${record.workId}"
-        mangaRepository.getMangaByUrlAndSourceId(url, sourceId)?.let { return it }
+        mangaRepository.getMangaByUrlAndSourceId(url, sourceId)?.let { known ->
+            val cover = record.cover
+            if (known.thumbnailUrl.isNullOrBlank() && !cover.isNullOrBlank()) {
+                // A work imported before the cover was known: give it the picture rather than add it again
+                mangaRepository.update(MangaUpdate(known.id) { this.thumbnailUrl = cover })
+                return known.copy(thumbnailUrl = cover)
+            }
+            return known
+        }
         return mangaRepository.insertNetworkManga(listOf(record.toStubManga(sourceId, favoriteAt = null))).firstOrNull()
     }
 
