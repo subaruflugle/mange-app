@@ -59,6 +59,14 @@
     <string name="community_write_comment">Write a comment</string>
     <string name="community_post">Post</string>
     <string name="community_no_comments">No comments yet</string>
+    <string name="community_comments_count">%1$d comments</string>
+    <string name="community_comments_sort_top">Top</string>
+    <string name="community_comments_sort_new">Newest</string>
+    <string name="community_load_more">Load more</string>
+    <string name="community_reply">Reply</string>
+    <string name="community_replying_to">Replying to %1$s</string>
+    <string name="community_comment_spoiler_hidden">Spoiler. Tap to show.</string>
+    <string name="community_comment_deleted">This comment was deleted</string>
     <string name="community_delete">Delete</string>
     <string name="community_sync">Sync library and history</string>
     <string name="community_subscription">Subscription: %1$s</string>
