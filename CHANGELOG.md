@@ -12,6 +12,7 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 ### Added
+- Show the plan, the follow counts and the way to subscribe on the account page
 - Add accounts with comments, ratings and subscriptions, and sync your library and reading history with your account
 - Add an admin panel for managing subscriptions of Koma and kone users
 - Add the Keiyoushi extension repository, which comes with the app
