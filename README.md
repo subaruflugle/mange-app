@@ -7,10 +7,7 @@
 # kone [App](#)
 
 ### Full-featured reader
-Discover and read manga, webtoons, comics, and more – easier than ever on your Android device.
-
-[![CI](https://img.shields.io/github/actions/workflow/status/subaruflugle/mange-app/build.yml?labelColor=27303D)](https://github.com/subaruflugle/mange-app/actions)
-[![License: Apache-2.0](https://img.shields.io/github/license/subaruflugle/mange-app?labelColor=27303D&color=0877d2)](/LICENSE)
+Discover and read manga, webtoons, comics, and more – easier than ever on your Android devic
 
 ## Download
 
