@@ -90,6 +90,8 @@
     <string name="community_admin_delete_user">Delete account</string>
     <string name="community_admin_delete_confirm">Delete %1$s and everything it owns? This cannot be undone.</string>
     <string name="community_plan_until">Until %1$s</string>
+    <string name="community_download_limit">You have reached the daily download limit (%1$d chapters). Continue tomorrow, or subscribe for a higher limit.</string>
+    <string name="community_download_limit_partial">Downloaded the %1$d chapters left in the daily limit. The rest can wait until tomorrow.</string>
     <string name="community_error">Something went wrong</string>
     <string name="label_default">Default</string>
     <string name="label_warning">Warning</string>

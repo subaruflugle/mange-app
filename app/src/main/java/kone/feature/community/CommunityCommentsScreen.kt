@@ -354,12 +354,12 @@ private fun badgeDescription(badge: String?): String? = when (badge) {
 }
 
 /** When a comment was written, as "5 minutes ago", and nothing at all when the server sent no date. */
-private fun relativeTime(createdAt: String): CharSequence = try {
+private fun relativeTime(createdAt: String): String = try {
     DateUtils.getRelativeTimeSpanString(
         Instant.parse(createdAt).toEpochMilli(),
         System.currentTimeMillis(),
         DateUtils.MINUTE_IN_MILLIS,
-    )
+    ).toString()
 } catch (_: DateTimeParseException) {
     ""
 }
