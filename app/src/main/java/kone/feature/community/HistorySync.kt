@@ -18,7 +18,6 @@ import tachiyomi.domain.chapter.repository.ChapterRepository
 import tachiyomi.domain.history.model.HistoryUpdate
 import tachiyomi.domain.history.repository.HistoryRepository
 import tachiyomi.domain.manga.model.Manga
-import tachiyomi.domain.manga.model.MangaUpdate
 import tachiyomi.domain.manga.repository.MangaRepository
 import tachiyomi.domain.source.service.SourceManager
 import kotlin.time.Instant
@@ -141,8 +140,8 @@ class HistorySync(
             val cover = record.cover
             if (known.thumbnailUrl.isNullOrBlank() && !cover.isNullOrBlank()) {
                 // A work imported before the cover was known: give it the picture rather than add it again
-                mangaRepository.update(MangaUpdate(known.id) { this.thumbnailUrl = cover })
-                return known.copy(thumbnailUrl = cover)
+                val withCover = known.copy(thumbnailUrl = cover)
+                return mangaRepository.insertNetworkManga(listOf(withCover)).firstOrNull() ?: withCover
             }
             return known
         }
