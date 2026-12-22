@@ -29,6 +29,11 @@ Discover and read manga, webtoons, comics, and more – easier than ever on your
 * Light and dark themes.
 * Schedule updating your library for new chapters.
 * Create backups locally to read offline or to your desired cloud service.
+* Accounts with comments and ratings on every manga, and subscriptions shown as coloured names.
+* Library and reading history synced with your account, and your Koma history shown inside kone.
+* Extensions install inside the app, and the Keiyoushi repository comes built in.
+* Admin panel for managing the subscriptions of Koma and kone users.
+* Contact on WhatsApp: 01024573672.
 * Plus much more...
 
 </div>
