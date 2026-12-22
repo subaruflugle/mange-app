@@ -27,14 +27,16 @@ import eu.kanade.presentation.components.AppBar
 import kone.core.navigation.CommunityAccountRoute
 import kone.core.navigation.GlobalSearchRoute
 import kone.core.navigation.LocalNavigator
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import logcat.LogPriority
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
-import java.io.IOException
 import java.text.DateFormat
 import java.util.Date
 
@@ -150,7 +152,10 @@ class KomaHistoryViewModel(
             // What the other app read belongs in this device's history too
             runCatching { historySync.import(records) }
             state.update { it.copy(items = records, error = null) }
-        } catch (e: IOException) {
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logcat(LogPriority.ERROR, e)
             state.update { it.copy(error = e.message.orEmpty()) }
         }
     }

@@ -3,6 +3,7 @@ package kone.feature.community
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -13,6 +14,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import logcat.LogPriority
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.interactor.GetManga
 import kotlin.time.Clock
@@ -40,7 +43,15 @@ class HistoryPusher(
     /** Remembers where [chapter] of the work was left, and sends it when the account can be reached. */
     suspend fun pushProgress(mangaId: Long, chapter: Chapter, page: Int, pages: Int, read: Boolean) {
         if (!api.isSignedIn) return
-        val manga = getManga.await(mangaId) ?: return
+        val manga = try {
+            getManga.await(mangaId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // A position that can't be read here is dropped: the reader must not fail because of the account
+            logcat(LogPriority.ERROR, e)
+            return
+        } ?: return
 
         val workId = api.workIdOf(manga.title)
         val record = buildJsonObject {

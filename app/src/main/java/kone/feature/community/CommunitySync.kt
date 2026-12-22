@@ -8,6 +8,7 @@ import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.data.backup.BackupNotifier
 import eu.kanade.tachiyomi.data.backup.create.BackupCreator
 import eu.kanade.tachiyomi.data.backup.create.BackupOptions
+import eu.kanade.tachiyomi.data.backup.create.EmptyBackupException
 import eu.kanade.tachiyomi.data.backup.restore.BackupRestorer
 import eu.kanade.tachiyomi.data.backup.restore.RestoreOptions
 import kotlinx.coroutines.Dispatchers
@@ -41,11 +42,13 @@ class CommunitySync(
 
             file.delete()
             file.createNewFile()
-            backupCreatorFactory.create(isAutoBackup = false).backup(Uri.fromFile(file), BACKUP_OPTIONS)
 
-            val backup = file.readBytes()
-            if (backup.size > MAX_BACKUP_BYTES) throw IOException("The backup is too large to save to the account")
-            api.saveBackup(backup)
+            // Nothing on this device to save yet: the account keeps what it holds and sync still succeeds
+            if (backupTo(file)) {
+                val backup = file.readBytes()
+                if (backup.size > MAX_BACKUP_BYTES) throw IOException("The backup is too large to save to the account")
+                api.saveBackup(backup)
+            }
 
             // The reading history the account holds becomes history on this device; the backup above doesn't
             // carry it, and a history that can't be read must not undo the library sync.
@@ -53,6 +56,14 @@ class CommunitySync(
         } finally {
             file.delete()
         }
+    }
+
+    /** Writes this device's library into [file], or leaves it out when there is nothing to back up. */
+    private suspend fun backupTo(file: File): Boolean = try {
+        backupCreatorFactory.create(isAutoBackup = false).backup(Uri.fromFile(file), BACKUP_OPTIONS)
+        true
+    } catch (_: EmptyBackupException) {
+        false
     }
 
     private companion object {

@@ -111,7 +111,7 @@ class BackupCreator(
                         ),
                     )
                     if (writer.isEmpty) {
-                        throw IllegalStateException(context.stringResource(MR.strings.empty_backup_error))
+                        throw EmptyBackupException(context.stringResource(MR.strings.empty_backup_error))
                     }
                 }
             val fileUri = file.uri
@@ -176,3 +176,8 @@ class BackupCreator(
         }
     }
 }
+
+/**
+ * Thrown when there is nothing to write: no library entries, and none of the other parts asked for.
+ */
+class EmptyBackupException(message: String) : IllegalStateException(message)

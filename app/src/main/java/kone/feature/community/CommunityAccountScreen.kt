@@ -32,14 +32,16 @@ import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.components.AppBar
 import kone.core.navigation.CommunityAdminRoute
 import kone.core.navigation.LocalNavigator
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import logcat.LogPriority
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
-import java.io.IOException
 
 @Composable
 fun CommunityAccountScreen() {
@@ -167,7 +169,11 @@ class CommunityAccountViewModel(
             val message = try {
                 sync.sync()
                 null
-            } catch (e: IOException) {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // The sync path can fail outside its network calls too; the screen says so instead of crashing
+                logcat(LogPriority.ERROR, e)
                 e.message.orEmpty()
             }
             state.update { it.copy(isLoading = false, message = message) }
@@ -179,7 +185,9 @@ class CommunityAccountViewModel(
             try {
                 val account = api.account()
                 state.update { it.copy(account = account) }
-            } catch (_: IOException) {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
                 // The status is only shown, so it stays hidden until the next visit
             }
         }
@@ -191,7 +199,10 @@ class CommunityAccountViewModel(
             val error = try {
                 request()
                 null
-            } catch (e: IOException) {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logcat(LogPriority.ERROR, e)
                 e.message.orEmpty()
             }
             state.update { State(error = error) }
