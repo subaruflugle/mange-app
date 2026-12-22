@@ -284,6 +284,7 @@ class HistoryViewModel(
 
     sealed interface Event {
         data class OpenChapter(val chapter: Chapter?) : Event
+
         /** A work this device cannot open: the screen looks for it instead. */
         data class Search(val query: String) : Event
         data object InternalError : Event
