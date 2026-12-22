@@ -61,6 +61,12 @@
     <string name="community_assistant">Assistant</string>
     <string name="community_assistant_hint">Ask about a manga or a manhwa</string>
     <string name="community_assistant_send">Send</string>
+    <string name="community_edit">Edit</string>
+    <string name="community_display_name">Display name</string>
+    <string name="community_bio">Bio</string>
+    <string name="community_avatar">Profile picture</string>
+    <string name="community_banner">Banner</string>
+    <string name="community_change">Change</string>
     <string name="community_write_comment">Write a comment</string>
     <string name="community_post">Post</string>
     <string name="community_no_comments">No comments yet</string>

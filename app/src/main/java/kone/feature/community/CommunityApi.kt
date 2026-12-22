@@ -158,6 +158,14 @@ class CommunityApi(
             "$SERVER_URL/api/img/avatar/$username?v=$version"
         }
 
+    /** The account's banner, when it has one. The server keeps one picture per account and kind. */
+    fun coverUrl(username: String?, version: Long): String? =
+        if (username.isNullOrBlank() || version <= 0) {
+            null
+        } else {
+            "$SERVER_URL/api/img/cover/$username?v=$version"
+        }
+
     suspend fun voteComment(commentId: String, value: Int): Comment =
         decode(call("PUT", "/api/comments/$commentId/vote", buildJsonObject { put("value", value) }))
 
@@ -255,6 +263,52 @@ class CommunityApi(
                 throw CommunityException(json["error"]?.jsonPrimitive?.contentOrNull ?: "HTTP ${response.code}")
             }
             json["text"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        }
+    }
+
+    /** Changes the account's display name and bio, and answers with the profile as it now stands. */
+    suspend fun editProfile(display: String?, bio: String?): Profile = decode(
+        call(
+            "POST",
+            "/api/profile",
+            buildJsonObject {
+                put("display", display.orEmpty())
+                put("bio", bio.orEmpty())
+            },
+        ).getValue("profile").jsonObject,
+    )
+
+    /**
+     * Sends a picture for the account: "avatar" for the profile picture, "cover" for the banner. The server keeps
+     * JPEGs only, and only lets a paid plan set one.
+     */
+    suspend fun uploadImage(kind: String, jpeg: ByteArray): Profile {
+        val request = Request.Builder()
+            .url("$SERVER_URL/api/profile/image/$kind")
+            .header("Authorization", "Bearer ${tokenPref.get()}")
+            .put(jpeg.toRequestBody(IMAGE_MEDIA_TYPE))
+            .build()
+        return imageAnswer(request)
+    }
+
+    /** Takes the account's picture of [kind] away. */
+    suspend fun deleteImage(kind: String): Profile {
+        val request = Request.Builder()
+            .url("$SERVER_URL/api/profile/image/$kind")
+            .header("Authorization", "Bearer ${tokenPref.get()}")
+            .delete()
+            .build()
+        return imageAnswer(request)
+    }
+
+    private suspend fun imageAnswer(request: Request): Profile = withContext(Dispatchers.IO) {
+        networkHelper.client.newCall(request).await().use { response ->
+            val text = response.body.string()
+            val json = runCatching { parser.parseToJsonElement(text).jsonObject }.getOrNull() ?: JsonObject(emptyMap())
+            if (!response.isSuccessful) {
+                throw CommunityException(json["error"]?.jsonPrimitive?.contentOrNull ?: "HTTP ${response.code}")
+            }
+            decode(json.getValue("profile").jsonObject)
         }
     }
 
@@ -367,6 +421,7 @@ class CommunityApi(
         const val MAX_KEY_LENGTH = 512
         const val ASSISTANT_TIMEOUT_SECONDS = 120L
         val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+        val IMAGE_MEDIA_TYPE = "image/jpeg".toMediaType()
     }
 }
 
@@ -427,11 +482,16 @@ data class Account(
     val proUntil: Long? = null,
 )
 
-/** What a profile says about following; the rest of it belongs to screens kone does not have. */
+/** A profile: who the account is, what it follows, and the versions of its two pictures. */
 @Serializable
 data class Profile(
+    val username: String = "",
+    val display: String? = null,
+    val bio: String? = null,
     val followers: Int = 0,
     val following: Int = 0,
+    @SerialName("avatarV") val avatarVersion: Long = 0,
+    @SerialName("coverV") val coverVersion: Long = 0,
 )
 
 /** The server's maintenance state: whether the apps are stopped, and the message they show while they are. */
