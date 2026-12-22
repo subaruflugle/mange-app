@@ -38,12 +38,6 @@ class KomaHistoryMigration(
 
     private val migrated = preferenceStore.getBoolean(Preference.privateKey(MIGRATED_KEY), false)
 
-    private val json = Json {
-        isLenient = true
-        allowSpecialFloatingPointValues = true
-        ignoreUnknownKeys = true
-    }
-
     /**
      * Pushes the history in Koma's saved backup to the account and returns how many records it took. It does
      * nothing once it has run, and nothing at all while there is no backup to read.
