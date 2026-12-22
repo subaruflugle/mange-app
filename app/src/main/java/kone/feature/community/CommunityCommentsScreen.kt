@@ -5,10 +5,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -24,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.zacsweers.metro.AppScope
@@ -36,6 +39,8 @@ import eu.kanade.presentation.components.AppBar
 import kone.core.navigation.CommunityAccountRoute
 import kone.core.navigation.CommunityCommentsRoute
 import kone.core.navigation.LocalNavigator
+import kone.icons.materialsymbols.MaterialSymbols
+import kone.icons.materialsymbols.rounded.Verified
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -176,16 +181,24 @@ private fun CommentItem(
     onDelete: () -> Unit,
 ) {
     Column(modifier = Modifier.padding(MaterialTheme.padding.medium)) {
-        Text(
-            text = comment.author,
-            style = MaterialTheme.typography.labelLarge,
-            color = when (comment.badge) {
-                "admin" -> Color(0xFFE53935)
-                "yearly" -> Color(0xFFFFB300)
-                "monthly" -> Color(0xFF43A047)
-                else -> Color.Unspecified
-            },
-        )
+        val badgeColor = badgeColor(comment.badge)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = comment.author,
+                style = MaterialTheme.typography.labelLarge,
+                color = badgeColor ?: Color.Unspecified,
+            )
+            if (badgeColor != null) {
+                Icon(
+                    imageVector = MaterialSymbols.Rounded.Verified,
+                    contentDescription = badgeDescription(comment.badge),
+                    tint = badgeColor,
+                    modifier = Modifier
+                        .padding(start = 4.dp)
+                        .size(14.dp),
+                )
+            }
+        }
         Text(text = comment.body)
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = { onVote(if (comment.myVote == 1) 0 else 1) }, enabled = canVote) {
@@ -202,6 +215,23 @@ private fun CommentItem(
             }
         }
     }
+}
+
+/** The colour a name carries by plan: the admin in red, yearly Pro in amber, monthly Pro in green. */
+private fun badgeColor(badge: String?): Color? = when (badge) {
+    "admin" -> Color(0xFFE53935)
+    "yearly" -> Color(0xFFFFB300)
+    "monthly" -> Color(0xFF43A047)
+    else -> null
+}
+
+/** What the verified mark next to a name means, for a screen reader. */
+@Composable
+private fun badgeDescription(badge: String?): String? = when (badge) {
+    "admin" -> stringResource(MR.strings.community_plan_admin)
+    "yearly" -> stringResource(MR.strings.community_plan_yearly)
+    "monthly" -> stringResource(MR.strings.community_plan_monthly)
+    else -> null
 }
 
 private const val MAX_STARS = 5
