@@ -109,10 +109,6 @@ data object SupportUsRoute : NavKey
 @Serializable
 data object CommunityAccountRoute : NavKey
 
-/** The assistant: a conversation about manga and manhwa. */
-@Serializable
-data object AssistantRoute : NavKey
-
 /** The account screen a fresh install opens on, with nothing behind it to go back to. */
 @Serializable
 data object CommunityGateRoute : NavKey

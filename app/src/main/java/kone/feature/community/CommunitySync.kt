@@ -42,7 +42,7 @@ class CommunitySync(
     private val backupState: AccountBackupState,
 ) {
 
-    /** The manual Sync: bring the account's copy in where that is safe, then save this phone's copy. */
+    /** The full pass: bring the account's copy in where that is safe, then save this phone's copy. */
     suspend fun sync() = withContext(Dispatchers.IO) {
         // A copy that cannot be read back must not stop this phone's copy from being saved
         runCatching { restoreIfEmpty() }
@@ -58,6 +58,12 @@ class CommunitySync(
         runCatching { historySync.importFromAccount() }
 
         upload()
+    }
+
+    /** Takes in the reading positions the account changed since the last pass. */
+    suspend fun pullChanges(): Int = withContext(Dispatchers.IO) {
+        if (!api.isSignedIn) return@withContext 0
+        historySync.importChanges()
     }
 
     /**

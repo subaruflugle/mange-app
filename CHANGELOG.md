@@ -16,7 +16,6 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 - Show the account's picture, banner and bio on the account page, let the account be edited there, and give history rows imported from the account their cover
 - Open a reading position where it was left: a history entry opens its chapter at the page it stopped on, opens the work itself when its chapters have to be fetched first, and searches only when no installed source can read it
 - Carry the chapter's name, number and URL from Koma's backup into the account's history records, so a position read in Koma resumes in the chapter it was read in
-- Ask the manga and manhwa assistant from the More tab, the way Koma has it
 - Show the community rating on the manga details page, and let the reader rate the work from the reader menu
 - Show the plan, the follow counts and the way to subscribe on the account page
 - Add accounts with comments, ratings and subscriptions, and sync your library and reading history with your account
@@ -51,6 +50,8 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 - Show a thumbnail next to each chapter when the source provides one, which can be turned on per entry in the chapter settings' Display tab ([@AntsyLich](https://github.com/AntsyLich), [@Secozzi](https://github.com/Secozzi)) ([#4260](https://github.com/mihonapp/mihon/pull/4260))
 
 ### Changed
+- Keep the library, history and settings in step with the account on their own every few seconds, with no Sync button to tap
+- Show the sign-in page the way Koma does, with the app icon, a short line about what the account keeps and one button to switch between signing in and creating an account
 - Use a new decoder for images Android can't decode itself, like AVIF, JPEG XL and HEIF, and support JPEG 2000 images ([@wwww-wwww](https://github.com/wwww-wwww)) ([#3786](https://github.com/mihonapp/mihon/pull/3786))
 - Keep online chapters cached for a day instead of up to a size limit ([@AntsyLich](https://github.com/AntsyLich))
 - Apply the reader's grayscale and inverted colors to pages only, not to transition, loading and error pages ([@AntsyLich](https://github.com/AntsyLich))
@@ -65,6 +66,9 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 - Scroll smoothly with the volume and arrow keys in long strip, and keep scrolling while one is held ([@AntsyLich](https://github.com/AntsyLich))
 
 ### Removed
+- Remove the manga and manhwa assistant chat
+- Remove the Sync button from the account page
+- Remove every language except Arabic and English
 - Remove "Custom hardware bitmap threshold" and "Custom display profile" advanced settings ([@wwww-wwww](https://github.com/wwww-wwww)) ([#3786](https://github.com/mihonapp/mihon/pull/3786))
 - Drop support for extensions built for extension library 1.4 ([@AntsyLich](https://github.com/AntsyLich))
 - Remove the "Refresh library covers" advanced setting, since a library update with "Automatically refresh metadata" turned on does the same ([@AntsyLich](https://github.com/AntsyLich))

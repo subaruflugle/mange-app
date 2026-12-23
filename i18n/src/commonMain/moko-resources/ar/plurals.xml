@@ -184,4 +184,44 @@
         <item quantity="many">فشل %1$d تحديث</item>
         <item quantity="other">فشل %1$d تحديث</item>
     </plurals>
+    <plurals name="auto_scroll_interval">
+        <item quantity="zero">%1$d ثانية للشاشة</item>
+        <item quantity="one">ثانية للشاشة</item>
+        <item quantity="two">ثانيتان للشاشة</item>
+        <item quantity="few">%1$d ثوانٍ للشاشة</item>
+        <item quantity="many">%1$d ثانية للشاشة</item>
+        <item quantity="other">%1$d ثانية للشاشة</item>
+    </plurals>
+    <plurals name="auto_flip_interval">
+        <item quantity="zero">%1$d ثانية للصفحة</item>
+        <item quantity="one">ثانية للصفحة</item>
+        <item quantity="two">ثانيتان للصفحة</item>
+        <item quantity="few">%1$d ثوانٍ للصفحة</item>
+        <item quantity="many">%1$d ثانية للصفحة</item>
+        <item quantity="other">%1$d ثانية للصفحة</item>
+    </plurals>
+    <plurals name="cache_deleted">
+        <item quantity="zero">تم مسح الذاكرة المؤقتة، لم يُحذف أي ملف</item>
+        <item quantity="one">تم مسح الذاكرة المؤقتة، حُذف ملف واحد</item>
+        <item quantity="two">تم مسح الذاكرة المؤقتة، حُذف ملفان</item>
+        <item quantity="few">تم مسح الذاكرة المؤقتة، حُذفت %1$d ملفات</item>
+        <item quantity="many">تم مسح الذاكرة المؤقتة، حُذف %1$d ملفًا</item>
+        <item quantity="other">تم مسح الذاكرة المؤقتة، حُذف %1$d ملف</item>
+    </plurals>
+    <plurals name="notification_chapters_single_and_more">
+        <item quantity="zero">الفصل %1$s</item>
+        <item quantity="one">الفصل %1$s وفصل آخر</item>
+        <item quantity="two">الفصل %1$s وفصلان آخران</item>
+        <item quantity="few">الفصل %1$s و%2$d فصول أخرى</item>
+        <item quantity="many">الفصل %1$s و%2$d فصلًا آخر</item>
+        <item quantity="other">الفصل %1$s و%2$d فصل آخر</item>
+    </plurals>
+    <plurals name="clear_database_source_item_count">
+        <item quantity="zero">لا عناصر خارج المكتبة في قاعدة البيانات</item>
+        <item quantity="one">عنصر واحد خارج المكتبة في قاعدة البيانات</item>
+        <item quantity="two">عنصران خارج المكتبة في قاعدة البيانات</item>
+        <item quantity="few">%1$d عناصر خارج المكتبة في قاعدة البيانات</item>
+        <item quantity="many">%1$d عنصرًا خارج المكتبة في قاعدة البيانات</item>
+        <item quantity="other">%1$d عنصر خارج المكتبة في قاعدة البيانات</item>
+    </plurals>
 </resources>

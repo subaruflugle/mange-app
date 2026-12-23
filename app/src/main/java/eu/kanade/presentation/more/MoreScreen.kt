@@ -39,7 +39,6 @@ fun MoreScreen(
     onClickDataAndStorage: () -> Unit,
     onClickSettings: () -> Unit,
     onClickAccount: () -> Unit,
-    onClickAssistant: () -> Unit,
     onClickKomaHistory: () -> Unit,
     onClickSupport: () -> Unit,
     onClickAbout: () -> Unit,
@@ -139,13 +138,6 @@ fun MoreScreen(
                     title = stringResource(MR.strings.community_account),
                     icon = MaterialSymbols.Rounded.Info,
                     onPreferenceClick = onClickAccount,
-                )
-            }
-            item {
-                TextPreferenceWidget(
-                    title = stringResource(MR.strings.community_assistant),
-                    icon = MaterialSymbols.Rounded.Info,
-                    onPreferenceClick = onClickAssistant,
                 )
             }
             item {
