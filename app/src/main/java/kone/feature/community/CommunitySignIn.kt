@@ -113,7 +113,11 @@ internal fun SignInForm(
                 TextButton(onClick = { showPassword = !showPassword }) {
                     Text(
                         text = stringResource(
-                            if (showPassword) MR.strings.community_hide_password else MR.strings.community_show_password,
+                            if (showPassword) {
+                                MR.strings.community_hide_password
+                            } else {
+                                MR.strings.community_show_password
+                            },
                         ),
                     )
                 }
