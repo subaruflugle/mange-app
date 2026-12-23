@@ -41,10 +41,27 @@ class HistorySync(
     private val sourceManager: SourceManager,
 ) {
 
-    /** Pulls the account's history and merges it into the local one. Returns how many entries were merged. */
-    suspend fun importFromAccount(): Int {
+    /** The newest change the account has reported so far, so a later pull asks only for what came after it. */
+    private var seenUntil: Long? = null
+
+    /** Pulls all of the account's history and merges it into the local one. Returns how many entries were merged. */
+    suspend fun importFromAccount(): Int = pull(since = null)
+
+    /** Pulls what the account changed since the last pull, or all of its history when there was none yet. */
+    suspend fun importChanges(): Int = pull(since = seenUntil)
+
+    private suspend fun pull(since: Long?): Int {
+        val changed = if (since == null) api.allHistory() else api.history(since = since).records
+        val newest = changed.mapNotNull { it.serverUpdatedAt }.maxOrNull()
+        val merged = importRecords(changed)
+        seenUntil = newest?.let { maxOf(it, since ?: 0L) } ?: since
+        return merged
+    }
+
+    private suspend fun importRecords(changed: List<HistoryRecord>): Int {
+        if (changed.isEmpty()) return 0
         val covers = coversInKomaBackup()
-        val records = api.allHistory().map(::fromAccount).map { record ->
+        val records = changed.map(::fromAccount).map { record ->
             val cover = record.cover ?: covers[record.workId]
             if (cover.isNullOrBlank()) record else record.copy(cover = cover)
         }

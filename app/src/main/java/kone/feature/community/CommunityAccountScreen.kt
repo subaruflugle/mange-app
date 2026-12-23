@@ -14,13 +14,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,8 +32,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -52,6 +47,7 @@ import eu.kanade.presentation.components.AppBar
 import kone.core.navigation.CommunityAdminRoute
 import kone.core.navigation.LocalNavigator
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -78,8 +74,6 @@ fun CommunityAccountScreen(isGate: Boolean = false) {
     val viewModel = metroViewModel<CommunityAccountViewModel>()
     val username by viewModel.username.collectAsState(initial = "")
     val state by viewModel.state.collectAsState()
-    var name by rememberSaveable { mutableStateOf("") }
-    var password by rememberSaveable { mutableStateOf("") }
     var showEdit by rememberSaveable { mutableStateOf(false) }
 
     if (isGate) {
@@ -127,10 +121,7 @@ fun CommunityAccountScreen(isGate: Boolean = false) {
                 }
                 state.message?.let { Text(text = it.ifEmpty { stringResource(MR.strings.community_error) }) }
                 SubscriptionPlans()
-                Button(onClick = viewModel::sync, enabled = !state.isLoading) {
-                    Text(text = stringResource(MR.strings.community_sync))
-                }
-                // What the account actually answered: a sync that saved nothing must not look like one that did
+                // What the account actually answered: a save that stored nothing must not look like one that did
                 state.backup?.let { Text(text = backupText(it), style = MaterialTheme.typography.bodySmall) }
                 if (state.account?.isAdmin == true) {
                     OutlinedButton(onClick = { navigator.push(CommunityAdminRoute) }) {
@@ -155,42 +146,12 @@ fun CommunityAccountScreen(isGate: Boolean = false) {
                     )
                 }
             } else {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text(text = stringResource(MR.strings.community_username)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+                SignInForm(
+                    error = state.error,
+                    isLoading = state.isLoading,
+                    onSignIn = viewModel::signIn,
+                    onRegister = viewModel::register,
                 )
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it },
-                    label = { Text(text = stringResource(MR.strings.community_password)) },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                state.error?.let {
-                    Text(
-                        text = it.ifEmpty { stringResource(MR.strings.community_error) },
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small)) {
-                    Button(
-                        onClick = { viewModel.signIn(name, password) },
-                        enabled = !state.isLoading,
-                    ) {
-                        Text(text = stringResource(MR.strings.community_sign_in))
-                    }
-                    OutlinedButton(
-                        onClick = { viewModel.register(name, password) },
-                        enabled = !state.isLoading,
-                    ) {
-                        Text(text = stringResource(MR.strings.community_register))
-                    }
-                }
             }
         }
     }
@@ -365,7 +326,7 @@ internal fun megabytes(bytes: Long): String = String.format(Locale.ROOT, "%.1f M
 @ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
 class CommunityAccountViewModel(
     private val api: CommunityApi,
-    private val sync: CommunitySync,
+    private val autoBackup: AccountAutoBackup,
     private val backupState: AccountBackupState,
 ) : ViewModel() {
 
@@ -378,6 +339,15 @@ class CommunityAccountViewModel(
     val state: StateFlow<State>
         field = MutableStateFlow(State(backup = backupState.last))
 
+    init {
+        viewModelScope.launch {
+            while (true) {
+                state.update { it.copy(backup = backupState.last) }
+                delay(BACKUP_STATUS_REFRESH_MILLIS)
+            }
+        }
+    }
+
     fun signIn(username: String, password: String) = authenticate { api.signIn(username, password) }
 
     fun register(username: String, password: String) = authenticate { api.register(username, password) }
@@ -385,23 +355,6 @@ class CommunityAccountViewModel(
     fun signOut() {
         api.signOut()
         state.update { State() }
-    }
-
-    fun sync() {
-        state.update { it.copy(isLoading = true, message = null) }
-        viewModelScope.launch {
-            val message = try {
-                sync.sync()
-                null
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                // The sync path can fail outside its network calls too; the screen says so instead of crashing
-                logcat(LogPriority.ERROR, e)
-                e.message.orEmpty()
-            }
-            state.update { it.copy(isLoading = false, message = message, backup = backupState.last) }
-        }
     }
 
     fun saveProfile(display: String?, bio: String?) = applyProfile { api.editProfile(display, bio) }
@@ -475,7 +428,7 @@ class CommunityAccountViewModel(
             state.update { State(error = error) }
             if (error == null) {
                 refreshAccount()
-                sync()
+                autoBackup.signedIn()
             }
         }
     }
@@ -490,4 +443,9 @@ class CommunityAccountViewModel(
         val avatarUrl: String? = null,
         val coverUrl: String? = null,
     )
+
+    private companion object {
+        /** How often the Account screen re-reads what the last save to the account answered. */
+        const val BACKUP_STATUS_REFRESH_MILLIS = 5_000L
+    }
 }

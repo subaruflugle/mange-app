@@ -228,45 +228,6 @@ class CommunityApi(
         call("GET", "/api/users/${usernamePref.get().lowercase(Locale.ROOT)}").getValue("profile").jsonObject,
     )
 
-    /**
-     * The assistant's answer to [messages], pairs of (fromUser, text), oldest first. It can think for a while,
-     * so it gets a longer read timeout than the rest of the calls.
-     */
-    suspend fun askAssistant(messages: List<Pair<Boolean, String>>): String = withContext(Dispatchers.IO) {
-        val body = buildJsonObject {
-            put(
-                "messages",
-                JsonArray(
-                    messages.map { (fromUser, text) ->
-                        buildJsonObject {
-                            put("role", if (fromUser) "user" else "model")
-                            put("text", text)
-                        }
-                    },
-                ),
-            )
-        }
-        val request = Request.Builder()
-            .url(SERVER_URL + "/api/ai")
-            .header("X-Koma", "1")
-            .header("X-App", "kone")
-            .header("Authorization", "Bearer ${tokenPref.get()}")
-            .post(body.toString().toRequestBody(JSON_MEDIA_TYPE))
-            .build()
-        slowClient.newCall(request).await().use { response ->
-            val text = response.body.string()
-            val json = runCatching { parser.parseToJsonElement(text).jsonObject }.getOrNull() ?: JsonObject(emptyMap())
-            if (response.code == 401) {
-                signOut()
-                throw CommunityException(json["error"]?.jsonPrimitive?.contentOrNull, isUnauthorized = true)
-            }
-            if (!response.isSuccessful) {
-                throw CommunityException(json["error"]?.jsonPrimitive?.contentOrNull ?: "HTTP ${response.code}")
-            }
-            json["text"]?.jsonPrimitive?.contentOrNull.orEmpty()
-        }
-    }
-
     /** Changes the account's display name and bio, and answers with the profile as it now stands. */
     suspend fun editProfile(display: String?, bio: String?): Profile = decode(
         call(
@@ -383,14 +344,6 @@ class CommunityApi(
             .build()
     }
 
-    /** The assistant answers in one long call, so it cannot share the client's short read timeout. */
-    private val slowClient by lazy {
-        networkHelper.client.newBuilder()
-            .readTimeout(ASSISTANT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-            .callTimeout(ASSISTANT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-            .build()
-    }
-
     private inline fun <reified T> decode(json: JsonObject): T = CommunityJson.decode(json)
 
     private suspend fun call(
@@ -434,7 +387,6 @@ class CommunityApi(
         const val HISTORY_PAGE_MAX = 100
         const val MAX_HISTORY_PAGES = 20
         const val MAX_KEY_LENGTH = 512
-        const val ASSISTANT_TIMEOUT_SECONDS = 120L
         val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
         val IMAGE_MEDIA_TYPE = "image/jpeg".toMediaType()
     }

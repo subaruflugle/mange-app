@@ -41,6 +41,13 @@
     <string name="community_signed_in_as">Signed in as %1$s</string>
     <string name="community_username">Username</string>
     <string name="community_password">Password</string>
+    <string name="community_sign_in_summary">Your library, history and ratings are saved with your account</string>
+    <string name="community_no_account">No account? Create one</string>
+    <string name="community_have_account">Have an account? Sign in</string>
+    <string name="community_username_invalid">At least 3 characters</string>
+    <string name="community_password_invalid">At least 6 characters</string>
+    <string name="community_show_password">Show</string>
+    <string name="community_hide_password">Hide</string>
     <string name="community_sign_in">Sign in</string>
     <string name="community_register">Create account</string>
     <string name="community_whatsapp">WhatsApp</string>
@@ -64,9 +71,6 @@
     <string name="community_ratings_summary">%1$s from %2$d ratings</string>
     <string name="community_ratings_count">%1$d ratings</string>
     <string name="community_rate">Rate</string>
-    <string name="community_assistant">Assistant</string>
-    <string name="community_assistant_hint">Ask about a manga or a manhwa</string>
-    <string name="community_assistant_send">Send</string>
     <string name="community_edit">Edit</string>
     <string name="community_display_name">Display name</string>
     <string name="community_bio">Bio</string>
@@ -85,7 +89,6 @@
     <string name="community_comment_spoiler_hidden">Spoiler. Tap to show.</string>
     <string name="community_comment_deleted">This comment was deleted</string>
     <string name="community_delete">Delete</string>
-    <string name="community_sync">Sync library and history</string>
     <string name="community_subscription">Subscription: %1$s</string>
     <string name="community_plan_admin">Admin</string>
     <string name="community_plan_monthly">Monthly</string>
