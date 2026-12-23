@@ -42,8 +42,15 @@ class CommunitySync(
     private val backupState: AccountBackupState,
 ) {
 
-    /** The full pass: bring the account's copy in where that is safe, then save this phone's copy. */
-    suspend fun sync() = withContext(Dispatchers.IO) {
+    /**
+     * Reads what the account holds into this phone, once: the copy on a phone that has none, and the reading
+     * history Koma left there. Nothing here runs on a timer - the reader saves each position as it is taken,
+     * and this phone's own copy goes up after that - so a pass that ran again and again can no longer write the
+     * same reading into the history twice.
+     */
+    suspend fun firstSync() = withContext(Dispatchers.IO) {
+        if (!api.isSignedIn) return@withContext
+
         // A copy that cannot be read back must not stop this phone's copy from being saved
         runCatching { restoreIfEmpty() }
             .onFailure {
@@ -56,14 +63,6 @@ class CommunitySync(
         runCatching { komaHistoryMigration.migrate() }
         runCatching { komaImport.import() }
         runCatching { historySync.importFromAccount() }
-
-        upload()
-    }
-
-    /** Takes in the reading positions the account changed since the last pass. */
-    suspend fun pullChanges(): Int = withContext(Dispatchers.IO) {
-        if (!api.isSignedIn) return@withContext 0
-        historySync.importChanges()
     }
 
     /**

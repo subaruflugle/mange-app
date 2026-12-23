@@ -6,100 +6,118 @@ import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withTimeoutOrNull
 import logcat.LogPriority
+import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.category.interactor.GetCategories
 import tachiyomi.domain.history.interactor.GetHistory
 import tachiyomi.domain.manga.interactor.GetLibraryManga
-import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.time.Clock
 
 /**
- * Keeps this phone and the account in step without anyone tapping anything. Every [INTERVAL_MILLIS] it takes in
- * what the account changed and, when the library, the shelves, the history or the settings changed here, saves
- * this phone's copy. The first pass after the app starts or an account signs in is the full one: it brings the
- * account's copy onto a phone that has none and pulls all of the account's history.
+ * Keeps the account and this phone in step without anyone tapping anything.
  *
- * The app also saves when it goes to the background, so a phone that is wiped in between has nothing left only
- * on it. Nothing here runs on the main thread, and a failed pass leaves the account's last good copy alone and
- * is tried again on the next one.
+ * The reading position is the part that moves on its own: the reader sends each position to the account as it
+ * is taken, which is how Koma does it and what the other app reads back. The full copy - the library, the
+ * shelves, the history and kone's own settings - goes up once the changes here have stopped for a while, when
+ * the app starts and when it leaves the foreground, the way it did before.
+ *
+ * Nothing runs on a timer. A full pass every few seconds imported the account's history again and again, which
+ * is what put the same work on the History screen twice and made the app hang while it ran. The account's own
+ * history is read back once per install, and when an account signs in; after that this phone is the one writing.
  */
 @Inject
 @SingleIn(AppScope::class)
 class AccountAutoBackup(
     private val api: CommunityApi,
     private val sync: CommunitySync,
+    private val duplicates: HistoryDuplicates,
     private val getLibraryManga: GetLibraryManga,
     private val getCategories: GetCategories,
     private val getHistory: GetHistory,
     private val preferenceStore: PreferenceStore,
 ) {
 
+    private val changes = Channel<Unit>(Channel.CONFLATED)
     private val wake = Channel<Unit>(Channel.CONFLATED)
-    private val changed = AtomicBoolean(false)
     private val passes = Mutex()
+    private var lastChangeAt = 0L
 
-    @Volatile
-    private var fullPassPending = true
+    /** Whether this install has already taken in what the account holds. */
+    private val firstPassDone = preferenceStore.getBoolean(Preference.privateKey(FIRST_PASS_KEY), false)
 
     fun start(scope: CoroutineScope) {
+        scope.launch { quietly { firstPass() } }
+        scope.launch { for (signal in wake) quietly { firstPass() } }
+        scope.launch { quietly { sync.upload() } }
+
         scope.launch {
             merge(
                 getLibraryManga.subscribe().map { },
                 getCategories.subscribe().map { },
                 getHistory.subscribe("").map { },
                 preferenceStore.changes(),
-            ).collect { changed.set(true) }
+            ).collect { markChanged() }
         }
 
         scope.launch {
-            while (true) {
-                quietly { pass() }
-                withTimeoutOrNull(INTERVAL_MILLIS) { wake.receive() }
+            for (signal in changes) {
+                waitForQuiet()
+                quietly { sync.upload() }
             }
         }
     }
 
-    /** An account has just signed in: its first pass is the full one, and it runs now. */
+    /** An account has just signed in: its copy and its history are read once, and this phone starts saving. */
     fun signedIn() {
-        fullPassPending = true
+        firstPassDone.set(false)
         wake.trySend(Unit)
     }
 
     /** The app is leaving the foreground: save what is waiting now instead of leaving it only on the phone. */
     fun flush(scope: CoroutineScope) {
-        scope.launch { quietly { passes.withLock { saveIfChanged() } } }
+        scope.launch { quietly { sync.upload() } }
     }
 
-    private suspend fun pass() = passes.withLock {
-        if (!api.isSignedIn) {
-            fullPassPending = true
-            return@withLock
+    /**
+     * The one pass that reads the account: a phone with no library takes the account's copy, and the history
+     * Koma left there becomes history here. Both are safe to run again - each leaves what the phone already
+     * holds alone - but they are only worth running when there is something to take in.
+     */
+    private suspend fun firstPass() = passes.withLock {
+        if (!api.isSignedIn) return@withLock
+
+        if (!firstPassDone.get()) {
+            quietly { sync.restoreIfEmpty() }
+            quietly { sync.firstSync() }
+            firstPassDone.set(true)
         }
-        if (fullPassPending) {
-            sync.sync()
-            fullPassPending = false
-            changed.set(false)
-            return@withLock
-        }
-        sync.pullChanges()
-        saveIfChanged()
+
+        // The rows the old timer duplicated are cleaned up once, on the first start after this version
+        duplicates.cleanOnce()
     }
 
-    /** A save that fails stays marked as waiting, so the next pass tries it again. */
-    private suspend fun saveIfChanged() {
-        if (!changed.getAndSet(false)) return
-        try {
-            sync.upload()
-        } catch (e: Exception) {
-            changed.set(true)
-            throw e
+    private fun markChanged() {
+        lastChangeAt = Clock.System.now().toEpochMilliseconds()
+        changes.trySend(Unit)
+    }
+
+    /** Waits until the changes have stopped, but never longer than [MAX_WAIT_MILLIS] in one go. */
+    private suspend fun waitForQuiet() {
+        val startedAt = Clock.System.now().toEpochMilliseconds()
+        while (true) {
+            val now = Clock.System.now().toEpochMilliseconds()
+            val quiet = now - lastChangeAt
+            if (quiet >= QUIET_MILLIS) return
+            if (now - startedAt >= MAX_WAIT_MILLIS) return
+            delay(minOf(QUIET_MILLIS - quiet, MAX_WAIT_MILLIS - (now - startedAt)))
         }
     }
 
@@ -115,6 +133,13 @@ class AccountAutoBackup(
     }
 
     private companion object {
-        const val INTERVAL_MILLIS = 10_000L
+        /** A burst of changes makes one upload: this much calm after the last one. */
+        const val QUIET_MILLIS = 30_000L
+
+        /** Changes that never stop still get one upload per this much time. */
+        const val MAX_WAIT_MILLIS = 5 * 60_000L
+
+        /** Set once this install has taken in what the account holds. */
+        const val FIRST_PASS_KEY = "community_account_first_pass_done"
     }
 }
