@@ -22,9 +22,9 @@ class AccountSyncOptionsTest {
         val restore = CommunitySync.RESTORE_OPTIONS
 
         assertFalse(backup.extensionStores)
-        assertFalse(backup.sourceSettings)
+        assertTrue(backup.sourceSettings)
         assertFalse(restore.extensionStores)
-        assertFalse(restore.sourceSettings)
+        assertTrue(restore.sourceSettings)
     }
 
     @Test
