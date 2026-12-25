@@ -31,6 +31,14 @@ class UiPreferences(
 
     val themeDarkAmoled: Preference<Boolean> = preferenceStore.getBoolean("pref_theme_dark_amoled_key", false)
 
+    /**
+     * The colour the whole app is drawn from, or 0 for the colours the theme already has.
+     *
+     * A normal preference, not an app-state one, so it travels inside the copy the account keeps and a new
+     * phone comes back in the colour it was using.
+     */
+    val themeSeedColor: Preference<Int> = preferenceStore.getInt("pref_theme_seed_color", 0)
+
     val relativeTime: Preference<Boolean> = preferenceStore.getBoolean("relative_time_v2", true)
 
     val dateFormat: Preference<String> = preferenceStore.getString("app_date_format", "")

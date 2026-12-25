@@ -4,7 +4,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
 import eu.kanade.domain.ui.UiPreferences
@@ -13,6 +15,8 @@ import eu.kanade.domain.ui.model.ThemeMode
 import eu.kanade.domain.ui.model.TimeFormat
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.widget.AppThemeModePreferenceWidget
+import eu.kanade.presentation.theme.SeedColorDialog
+import eu.kanade.presentation.theme.SeedColorSwatch
 import eu.kanade.presentation.util.rememberIs24HourSystem
 import eu.kanade.tachiyomi.util.system.toast
 import kone.app.di.appGraph
@@ -54,6 +58,10 @@ data object SettingsAppearanceScreen : SearchableSettings {
 
         val amoledPref = uiPreferences.themeDarkAmoled
 
+        val seedPref = uiPreferences.themeSeedColor
+        val seed by seedPref.collectAsState()
+        var pickingColor by remember { mutableStateOf(false) }
+
         return Preference.PreferenceGroup(
             title = stringResource(MR.strings.pref_category_theme),
             preferenceItems = listOf(
@@ -67,6 +75,25 @@ data object SettingsAppearanceScreen : SearchableSettings {
                         )
                     }
                 },
+                Preference.PreferenceItem.TextPreference(
+                    title = stringResource(MR.strings.pref_theme_seed_color),
+                    subtitle = stringResource(MR.strings.pref_theme_seed_default),
+                    // the palette is drawn from the row itself, so it opens over the settings screen
+                    widget = {
+                        SeedColorSwatch(seed = seed)
+                        if (pickingColor) {
+                            SeedColorDialog(
+                                current = seed,
+                                onPick = {
+                                    seedPref.set(it)
+                                    pickingColor = false
+                                },
+                                onDismiss = { pickingColor = false },
+                            )
+                        }
+                    },
+                    onClick = { pickingColor = true },
+                ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = amoledPref,
                     title = stringResource(MR.strings.pref_dark_theme_pure_black),

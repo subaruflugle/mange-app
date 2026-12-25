@@ -3,6 +3,7 @@ package kone.feature.community
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import eu.kanade.tachiyomi.extension.ExtensionManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
@@ -26,8 +27,9 @@ import kotlin.time.Clock
  *
  * The reading position is the part that moves on its own: the reader sends each position to the account as it
  * is taken, which is how Koma does it and what the other app reads back. The full copy - the library, the
- * shelves, the history and kone's own settings - goes up once the changes here have stopped for a while, when
- * the app starts and when it leaves the foreground, the way it did before.
+ * shelves, the history, kone's own settings and every source's settings - goes up once the changes here have
+ * stopped for a while, when the app starts, when an extension is installed or removed, and when it leaves the
+ * foreground, the way it did before.
  *
  * Nothing runs on a timer. A full pass every few seconds imported the account's history again and again, which
  * is what put the same work on the History screen twice and made the app hang while it ran. The account's own
@@ -42,6 +44,7 @@ class AccountAutoBackup(
     private val getLibraryManga: GetLibraryManga,
     private val getCategories: GetCategories,
     private val getHistory: GetHistory,
+    private val extensionManager: ExtensionManager,
     private val preferenceStore: PreferenceStore,
 ) {
 
@@ -63,6 +66,9 @@ class AccountAutoBackup(
                 getLibraryManga.subscribe().map { },
                 getCategories.subscribe().map { },
                 getHistory.subscribe("").map { },
+                // an extension installed or removed changes what this phone holds, and nothing else notices
+                extensionManager.loadedExtensionsFlow.map { },
+                extensionManager.notLoadedExtensionsFlow.map { },
                 preferenceStore.changes(),
             ).collect { markChanged() }
         }

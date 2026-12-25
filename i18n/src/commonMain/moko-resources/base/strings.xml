@@ -323,6 +323,10 @@
     <string name="theme_yotsuba">Yotsuba</string>
     <string name="theme_tidalwave">Tidal Wave</string>
     <string name="pref_dark_theme_pure_black">Pure black dark mode</string>
+    <string name="pref_theme_seed_color">App colour</string>
+    <string name="pref_theme_seed_default">Default</string>
+    <string name="pref_theme_seed_title">Pick a colour</string>
+    <string name="pref_theme_seed_cancel">Cancel</string>
     <string name="pref_relative_format">Relative timestamps</string>
     <!-- "Today" instead of "2023-12-31" -->
     <string name="pref_relative_format_summary">\"%1$s\" instead of \"%2$s\"</string>

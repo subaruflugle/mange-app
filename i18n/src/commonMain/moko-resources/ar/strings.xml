@@ -473,6 +473,10 @@
     <string name="pref_highest">أعلى</string>
     <string name="pref_hide_threshold">حساسية التمرير لإخفاء القائمة</string>
     <string name="pref_dark_theme_pure_black">وضع داكن الأسود النقي</string>
+    <string name="pref_theme_seed_color">لون التطبيق</string>
+    <string name="pref_theme_seed_default">الافتراضي</string>
+    <string name="pref_theme_seed_title">اختر لون</string>
+    <string name="pref_theme_seed_cancel">إلغاء</string>
     <string name="theme_yotsuba">يوتسوبا</string>
     <string name="theme_yinyang">ين &amp; يانغ</string>
     <string name="theme_tako">تاكو</string>

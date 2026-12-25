@@ -100,9 +100,16 @@ class CommunitySync(
             file.createNewFile()
 
             // Nothing on this device to save yet: the account keeps what it holds
-            if (!backupTo(file)) return@withContext 0
+            if (!backupTo(file, BACKUP_OPTIONS)) return@withContext 0
 
-            val backup = file.readBytes()
+            // A source's own settings are the part that grows with every source on the phone: when they push the
+            // copy past what the account takes, the copy goes up without them rather than not going up at all
+            var backup = file.readBytes()
+            if (backup.size > MAX_BACKUP_BYTES) {
+                file.delete()
+                file.createNewFile()
+                if (backupTo(file, BACKUP_OPTIONS.copy(sourceSettings = false))) backup = file.readBytes()
+            }
             if (backup.size > MAX_BACKUP_BYTES) throw IOException(TOO_LARGE)
             try {
                 api.saveBackup(backup)
@@ -120,8 +127,8 @@ class CommunitySync(
     }
 
     /** Writes this device's library into [file], or leaves it out when there is nothing to back up. */
-    private suspend fun backupTo(file: File): Boolean = try {
-        backupCreatorFactory.create(isAutoBackup = false).backup(Uri.fromFile(file), BACKUP_OPTIONS)
+    private suspend fun backupTo(file: File, options: BackupOptions): Boolean = try {
+        backupCreatorFactory.create(isAutoBackup = false).backup(Uri.fromFile(file), options)
         true
     } catch (_: EmptyBackupException) {
         false
@@ -136,9 +143,10 @@ class CommunitySync(
         const val TOO_LARGE = "The backup is too large to save to the account"
 
         /**
-         * The account carries the library, the shelves, the history and kone's own settings, which is what a
-         * new phone needs to come back the same. Extension stores and per-source settings stay on the phone:
-         * neither was asked for, and the store list is the only part of them a backup can hold anyway.
+         * The account carries the library, the shelves, the history, kone's own settings and the settings of
+         * every source - its language, its sort order and the rest - which is what a new phone needs to come
+         * back the same. The list of installed extensions stays on the phone: a backup cannot put an extension
+         * back, it can only say one was there.
          *
          * Settings travel without the private ones, so the account's own sign-in token is never uploaded to
          * the account it belongs to, and without app state, which is not a setting anyone chose.
@@ -146,7 +154,7 @@ class CommunitySync(
         val BACKUP_OPTIONS = BackupOptions(
             appSettings = true,
             extensionStores = false,
-            sourceSettings = false,
+            sourceSettings = true,
         )
 
         /**
@@ -157,7 +165,7 @@ class CommunitySync(
         val RESTORE_OPTIONS = RestoreOptions(
             appSettings = true,
             extensionStores = false,
-            sourceSettings = false,
+            sourceSettings = true,
         )
     }
 }

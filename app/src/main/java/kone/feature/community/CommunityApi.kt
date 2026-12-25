@@ -34,6 +34,10 @@ import java.util.concurrent.TimeUnit
  *
  * A work is known by an id made from its title, so the same manga shares its ratings and comments whichever
  * source it was opened from.
+ *
+ * What kone saves for the account - its reading positions and its own copy - lives on a server of its own
+ * ([PROGRESS_URL]), so nothing kone saves can overwrite what Koma saves. The account, its plan, the pictures
+ * and the comments stay on the accounts server, and the token from there is the one both of them accept.
  */
 @Inject
 @SingleIn(AppScope::class)
@@ -181,7 +185,7 @@ class CommunityApi(
             cursor?.let { append("&cursor=").append(java.net.URLEncoder.encode(it, "UTF-8")) }
             since?.let { append("&since=").append(it) }
         }
-        val json = call("GET", query)
+        val json = call("GET", query, base = PROGRESS_URL)
         return HistoryPage(
             records = CommunityJson.decodeEach<HistoryRecord>(CommunityJson.array(json, "records")),
             next = CommunityJson.text(json, "next"),
@@ -208,7 +212,7 @@ class CommunityApi(
      */
     suspend fun pushHistory(records: List<JsonObject>): HistoryPush {
         val body = buildJsonObject { put("records", JsonArray(records)) }
-        val json = call("POST", "/api/history", body)
+        val json = call("POST", "/api/history", body, base = PROGRESS_URL)
         return HistoryPush(
             saved = CommunityJson.int(json, "saved") ?: 0,
             stale = CommunityJson.int(json, "stale") ?: 0,
@@ -316,20 +320,23 @@ class CommunityApi(
         )
 
     /** The .tachibk backup kone last saved to this account, or null when there is none. */
-    suspend fun savedBackup(): ByteArray? = savedBlob(BACKUP_PATH)
+    suspend fun savedBackup(): ByteArray? = savedBlob(BACKUP_PATH, PROGRESS_URL)
 
-    /** The backup Koma saved at the old progress slot, or null when there is none. */
+    /**
+     * The backup Koma saved at the old progress slot, or null when there is none. It stays on the accounts
+     * server, because that is where Koma still saves it.
+     */
     suspend fun savedProgress(): ByteArray? = savedBlob(PROGRESS_PATH)
 
-    private suspend fun savedBlob(path: String): ByteArray? {
-        val saved = call("GET", path, client = backupClient)["data"]?.jsonPrimitive?.contentOrNull
+    private suspend fun savedBlob(path: String, base: String = SERVER_URL): ByteArray? {
+        val saved = call("GET", path, client = backupClient, base = base)["data"]?.jsonPrimitive?.contentOrNull
         if (saved.isNullOrEmpty()) return null
         return withContext(Dispatchers.Default) { Base64.decode(saved, Base64.NO_WRAP) }
     }
 
     suspend fun saveBackup(backup: ByteArray) {
         val encoded = withContext(Dispatchers.Default) { Base64.encodeToString(backup, Base64.NO_WRAP) }
-        call("PUT", BACKUP_PATH, buildJsonObject { put("data", encoded) }, client = backupClient)
+        call("PUT", BACKUP_PATH, buildJsonObject { put("data", encoded) }, client = backupClient, base = PROGRESS_URL)
     }
 
     /**
@@ -352,9 +359,10 @@ class CommunityApi(
         body: JsonObject? = null,
         authenticated: Boolean = true,
         client: OkHttpClient = networkHelper.client,
+        base: String = SERVER_URL,
     ): JsonObject = withContext(Dispatchers.IO) {
         val request = Request.Builder()
-            .url(SERVER_URL + path)
+            .url(base + path)
             .header("X-Koma", "1")
             .header("X-App", "kone")
             .apply {
@@ -380,6 +388,9 @@ class CommunityApi(
 
     private companion object {
         const val SERVER_URL = "https://mango-accounts.adhm60160.workers.dev"
+
+        /** kone's own server: the reading positions and the saved copy. Must match server/wrangler.toml. */
+        const val PROGRESS_URL = "https://kone-progress.adhm60160.workers.dev"
         const val SOURCE_NAME = "kone"
         const val BACKUP_PATH = "/api/backup/tachibk"
         const val PROGRESS_PATH = "/api/progress"
