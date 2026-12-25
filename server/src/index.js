@@ -26,7 +26,7 @@ export default {
 		const url = new URL(request.url);
 		if (url.pathname === "/internal/purge") {
 			// Only the accounts server may call this: it is how a deleted account takes its data with it.
-			if (!env.PURGE_KEY || request.headers.get("X-Progress-Key") !== env.PURGE_KEY) {
+			if (!env.PROGRESS_KEY || request.headers.get("X-Progress-Key") !== env.PROGRESS_KEY) {
 				return new Response("no", { status: 403 });
 			}
 			if (request.method !== "POST") return new Response("no", { status: 405 });
