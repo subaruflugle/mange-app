@@ -23,7 +23,6 @@ import kone.core.navigation.AboutRoute
 import kone.core.navigation.CategoryRoute
 import kone.core.navigation.CommunityAccountRoute
 import kone.core.navigation.DownloadQueueRoute
-import kone.core.navigation.KomaHistoryRoute
 import kone.core.navigation.LocalNavigator
 import kone.core.navigation.StatsRoute
 import kone.core.navigation.SupportUsRoute
@@ -55,7 +54,6 @@ fun MoreTab() {
         },
         onClickSettings = { navigator.openSettings(twoPane = isTabletUi) },
         onClickAccount = { navigator.push(CommunityAccountRoute) },
-        onClickKomaHistory = { navigator.push(KomaHistoryRoute) },
         onClickSupport = { navigator.push(SupportUsRoute) },
         onClickAbout = { navigator.openSettings(AboutRoute, isTabletUi) },
     )

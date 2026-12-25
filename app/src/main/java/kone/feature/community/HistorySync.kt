@@ -4,14 +4,8 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.source.Source
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
-import logcat.LogPriority
-import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.model.ChapterUpdate
 import tachiyomi.domain.chapter.repository.ChapterRepository
@@ -51,44 +45,7 @@ class HistorySync(
 
     private suspend fun importRecords(changed: List<HistoryRecord>): Int {
         if (changed.isEmpty()) return 0
-        val covers = coversInKomaBackup()
-        val records = changed.map(::fromAccount).map { record ->
-            val cover = record.cover ?: covers[record.workId]
-            if (cover.isNullOrBlank()) record else record.copy(cover = cover)
-        }
-        return import(records)
-    }
-
-    /**
-     * The covers Koma's own backup carries, by the account's work id.
-     *
-     * The account's history records say what was read and how far, but not what the work looks like, so a row
-     * built from one would have no picture. Koma's backup, which the account also holds, names the cover of every
-     * work it saved, and this reads those instead of inventing one.
-     */
-    private suspend fun coversInKomaBackup(): Map<String, String> = try {
-        val backup = api.savedProgress()
-        val sections = backup?.let { KomaBackup.read(it) }
-        if (sections == null) {
-            emptyMap()
-        } else {
-            buildMap {
-                (sections.history + sections.favourites).forEach { entry ->
-                    val manga = entry["manga"] as? JsonObject ?: return@forEach
-                    val title = (manga["title"] as? JsonPrimitive)?.contentOrNull
-                    val cover = (manga["cover_url"] as? JsonPrimitive)?.contentOrNull
-                    if (!title.isNullOrBlank() && !cover.isNullOrBlank()) {
-                        put(api.workIdOf(title), cover)
-                    }
-                }
-            }
-        }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        // Without the backup the rows simply have no picture, which is how they were before
-        logcat(LogPriority.ERROR, e)
-        emptyMap()
+        return import(changed.map(::fromAccount))
     }
 
     /** The account's own record of a position, as the import reads it. */

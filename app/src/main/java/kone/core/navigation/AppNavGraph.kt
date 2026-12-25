@@ -46,7 +46,6 @@ import eu.kanade.tachiyomi.ui.webview.WebViewScreen
 import kone.feature.community.CommunityAccountScreen
 import kone.feature.community.CommunityAdminScreen
 import kone.feature.community.CommunityCommentsScreen
-import kone.feature.community.KomaHistoryScreen
 import kone.feature.migration.config.MigrationConfigScreen
 import kone.feature.migration.list.MigrationListScreen
 import kone.feature.support.SupportUsScreen
@@ -162,9 +161,6 @@ fun EntryProviderScope<NavKey>.appEntries() {
     }
     entry<CommunityCommentsRoute> { route ->
         CommunityCommentsScreen(route)
-    }
-    entry<KomaHistoryRoute> {
-        KomaHistoryScreen()
     }
 
     entry<AboutRoute> {

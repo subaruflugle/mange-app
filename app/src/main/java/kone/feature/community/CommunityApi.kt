@@ -220,6 +220,11 @@ class CommunityApi(
         )
     }
 
+    /** Takes one work's reading position off the account, for good. */
+    suspend fun deleteHistory(workId: String) {
+        call("DELETE", "/api/history/" + java.net.URLEncoder.encode(workId, "UTF-8"), base = PROGRESS_URL)
+    }
+
     /** Subscription state of the signed-in account in kone. */
     suspend fun account(): Account = decode<Account>(call("GET", "/api/me").getValue("user").jsonObject).also {
         adminPref.set(it.isAdmin)
@@ -322,12 +327,6 @@ class CommunityApi(
     /** The .tachibk backup kone last saved to this account, or null when there is none. */
     suspend fun savedBackup(): ByteArray? = savedBlob(BACKUP_PATH, PROGRESS_URL)
 
-    /**
-     * The backup Koma saved at the old progress slot, or null when there is none. It stays on the accounts
-     * server, because that is where Koma still saves it.
-     */
-    suspend fun savedProgress(): ByteArray? = savedBlob(PROGRESS_PATH)
-
     private suspend fun savedBlob(path: String, base: String = SERVER_URL): ByteArray? {
         val saved = call("GET", path, client = backupClient, base = base)["data"]?.jsonPrimitive?.contentOrNull
         if (saved.isNullOrEmpty()) return null
@@ -393,7 +392,6 @@ class CommunityApi(
         const val PROGRESS_URL = "https://kone-progress.adhm60160.workers.dev"
         const val SOURCE_NAME = "kone"
         const val BACKUP_PATH = "/api/backup/tachibk"
-        const val PROGRESS_PATH = "/api/progress"
         const val BACKUP_TIMEOUT_MINUTES = 5L
         const val HISTORY_PAGE_MAX = 100
         const val MAX_HISTORY_PAGES = 20

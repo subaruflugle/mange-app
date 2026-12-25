@@ -117,9 +117,6 @@ data object CommunityGateRoute : NavKey
 data object CommunityAdminRoute : NavKey
 
 @Serializable
-data object KomaHistoryRoute : NavKey
-
-@Serializable
 data class CommunityCommentsRoute(
     val title: String,
     val cover: String?,

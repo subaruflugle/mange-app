@@ -41,6 +41,7 @@ class AccountAutoBackup(
     private val api: CommunityApi,
     private val sync: CommunitySync,
     private val duplicates: HistoryDuplicates,
+    private val komaImportCleanup: KomaImportCleanup,
     private val getLibraryManga: GetLibraryManga,
     private val getCategories: GetCategories,
     private val getHistory: GetHistory,
@@ -93,12 +94,16 @@ class AccountAutoBackup(
     }
 
     /**
-     * The one pass that reads the account: a phone with no library takes the account's copy, and the history
-     * Koma left there becomes history here. Both are safe to run again - each leaves what the phone already
-     * holds alone - but they are only worth running when there is something to take in.
+     * The one pass that reads the account: a phone with no library takes the account's copy, and the account's
+     * history becomes history here. Both are safe to run again - each leaves what the phone already holds alone -
+     * but they are only worth running when there is something to take in.
      */
     private suspend fun firstPass() = passes.withLock {
         if (!api.isSignedIn) return@withLock
+
+        // What kone once brought over from Koma comes out before anything is read back from the account. It has
+        // its own flag, so a pass that could not reach the account is tried again on the next start.
+        quietly { komaImportCleanup.run() }
 
         if (!firstPassDone.get()) {
             quietly { sync.restoreIfEmpty() }

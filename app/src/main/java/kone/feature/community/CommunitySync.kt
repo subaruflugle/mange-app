@@ -36,15 +36,13 @@ class CommunitySync(
     private val backupRestorerFactory: BackupRestorer.Factory,
     private val notifier: BackupNotifier,
     private val historySync: HistorySync,
-    private val komaHistoryMigration: KomaHistoryMigration,
-    private val komaImport: KomaBackupImport,
     private val getLibraryManga: GetLibraryManga,
     private val backupState: AccountBackupState,
 ) {
 
     /**
      * Reads what the account holds into this phone, once: the copy on a phone that has none, and the reading
-     * history Koma left there. Nothing here runs on a timer - the reader saves each position as it is taken,
+     * history this account keeps. Nothing here runs on a timer - the reader saves each position as it is taken,
      * and this phone's own copy goes up after that - so a pass that ran again and again can no longer write the
      * same reading into the history twice.
      */
@@ -58,10 +56,7 @@ class CommunitySync(
                 logcat(LogPriority.ERROR, it)
             }
 
-        // What Koma read lives only in its own backup, so that becomes account history first, and the
-        // account's history then becomes history on this device
-        runCatching { komaHistoryMigration.migrate() }
-        runCatching { komaImport.import() }
+        // The account's history becomes history on this device, which is what a phone with none of it needs
         runCatching { historySync.importFromAccount() }
     }
 
