@@ -1,0 +1,41 @@
+name: kone progress server
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "check: test the live server; deploy: publish it (needs CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, PROGRESS_KEY secrets)"
+        type: choice
+        options: [check, deploy]
+        default: check
+
+jobs:
+  deploy:
+    if: ${{ inputs.action == 'deploy' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deploy
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: server
+          secrets: |
+            PROGRESS_KEY
+        env:
+          PROGRESS_KEY: ${{ secrets.PROGRESS_KEY }}
+
+  check:
+    if: ${{ inputs.action == 'check' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Try the server
+        run: |
+          B=https://kone-progress.adhm60160.workers.dev
+          echo "ROOT: $(curl -s -m 30 "$B/")"
+          echo "NO_AUTH_HISTORY: $(curl -s -m 30 -o /dev/null -w '%{http_code}' "$B/api/history")"
+          echo "NO_AUTH_BACKUP: $(curl -s -m 30 -o /dev/null -w '%{http_code}' "$B/api/backup/tachibk")"
+          echo "SYNC: $(curl -s -m 30 "$B/api/sync")"
+          echo "PURGE_NO_KEY: $(curl -s -m 30 -o /dev/null -w '%{http_code}' -XPOST "$B/internal/purge" -d '{"uid":"x"}')"
+          echo "UNKNOWN_ROUTE: $(curl -s -m 30 -o /dev/null -w '%{http_code}' "$B/api/nope")"

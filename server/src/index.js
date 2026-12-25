@@ -1,0 +1,454 @@
+// kone's progress server: the reading positions and the saved copy that belong to a kone account.
+//
+// The account itself, its plan, its pictures and its comments stay on the accounts server. This Worker asks
+// that server who a token belongs to instead of keeping a second copy of anybody's password, so one account
+// still works in both apps with the same plan, and nothing here can touch Koma's saved progress.
+//
+// A record belongs to the account's stable id, never to its username: changing the username on the accounts
+// server must not move, strand or orphan anything here.
+
+import { DurableObject } from "cloudflare:workers";
+
+const DAY = 24 * 60 * 60 * 1000;
+const CHUNK = 100 * 1024;
+const MAX_PROGRESS = 8 * 1024 * 1024;
+const SLOT = "tachibk";
+// reading history: one record per work, newest first
+const HISTORY_MAX = 2000; // records kept per account; the oldest go past this
+const HISTORY_BULK = 200; // records accepted in one POST /api/history
+const HISTORY_PAGE = 50; // records in one GET /api/history page
+const HISTORY_PAGE_MAX = 100; // most a page may ask for
+const TOMBSTONE_DAYS = 90; // how long a deleted record is remembered for other devices
+const MIGRATE_PAGES = 40; // history pages taken from the accounts server in the one-time copy
+
+export default {
+	async fetch(request, env) {
+		const url = new URL(request.url);
+		if (url.pathname === "/internal/purge") {
+			// Only the accounts server may call this: it is how a deleted account takes its data with it.
+			if (!env.PURGE_KEY || request.headers.get("X-Progress-Key") !== env.PURGE_KEY) {
+				return new Response("no", { status: 403 });
+			}
+			if (request.method !== "POST") return new Response("no", { status: 405 });
+			const stub = env.STORE.get(env.STORE.idFromName("main"));
+			return stub.fetch(request);
+		}
+		if (!url.pathname.startsWith("/api/")) return new Response("kone", { status: 200 });
+		const stub = env.STORE.get(env.STORE.idFromName("main"));
+		return stub.fetch(request);
+	},
+};
+
+export class ProgressStore extends DurableObject {
+	constructor(ctx, env) {
+		super(ctx, env);
+		this.env = env;
+		this.s = ctx.storage;
+	}
+
+	async fetch(request) {
+		try {
+			return await this.route(request);
+		} catch (e) {
+			if (e instanceof HttpError) return json({ error: e.message }, e.status);
+			return json({ error: "Server error" }, 500);
+		}
+	}
+
+	async route(request) {
+		const { pathname, searchParams } = new URL(request.url);
+		const m = request.method;
+
+		if (pathname === "/internal/purge" && m === "POST") {
+			const { uid } = await body(request);
+			return json({ ok: true, deleted: await this.purge(uid) });
+		}
+
+		// what this server can do, and how much it takes: no account, so no token needed
+		if (pathname === "/api/sync" && m === "GET") return this.syncInfo();
+
+		const who = await this.identify(request);
+		// Everything below is about one account's own data, so it is keyed by the id the account server gave,
+		// not by the name that account happens to use today.
+		const key = who.id;
+		await this.ensureMigrated(key, who.token);
+
+		if (pathname === "/api/backup/tachibk" && m === "GET") return this.blobGet(key);
+		if (pathname === "/api/backup/tachibk" && m === "PUT") return this.blobPut(key, await body(request));
+		if (pathname === "/api/backup/tachibk" && m === "DELETE") return this.blobDelete(key);
+		if (pathname === "/api/backup" && m === "GET") return this.listBackups(key);
+
+		if (pathname === "/api/history" && m === "GET") return this.listHistory(key, searchParams);
+		if (pathname === "/api/history" && m === "PUT") return this.putHistory(key, null, await body(request));
+		if (pathname === "/api/history" && m === "POST") return this.pushHistory(key, await body(request));
+		if (pathname === "/api/history" && m === "DELETE") return this.clearHistory(key);
+		const hm = pathname.match(/^\/api\/history\/(w[0-9a-f]{8,40})$/);
+		if (hm && m === "GET") return this.getHistory(key, hm[1]);
+		if (hm && m === "PUT") return this.putHistory(key, hm[1], await body(request));
+		if (hm && m === "DELETE") return this.deleteHistory(key, hm[1]);
+
+		throw new HttpError(404, "Not found");
+	}
+
+	// --- who is asking ---
+	// The token is the accounts server's, and it stays the only thing that says who a person is. Asking it
+	// costs one call, and it means a signed-out or deleted account stops working here at the same moment.
+
+	async identify(request) {
+		const auth = request.headers.get("Authorization") || "";
+		const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+		if (!token) throw new HttpError(401, "Sign in first");
+
+		const base = String(this.env.ACCOUNTS_URL || "").replace(/\/+$/, "");
+		if (!base) throw new HttpError(503, "No accounts server configured");
+
+		let answer;
+		try {
+			answer = await fetch(base + "/api/me", {
+				headers: { Authorization: "Bearer " + token, "X-Koma": "1" },
+			});
+		} catch (e) {
+			throw new HttpError(503, "The accounts server could not be reached");
+		}
+		if (answer.status === 401) throw new HttpError(401, "Sign in again");
+		if (!answer.ok) throw new HttpError(503, "The accounts server did not answer");
+		const j = await answer.json().catch(() => ({}));
+		const uid = String(j?.user?.uid || "").trim();
+		if (!uid) throw new HttpError(503, "The accounts server does not hand out account ids yet");
+		return { id: uid, token };
+	}
+
+	// --- the one-time copy of what this account already had on the accounts server ---
+
+	async ensureMigrated(key, token) {
+		if (await this.s.get("mig:" + key)) return;
+		const base = String(this.env.ACCOUNTS_URL || "").replace(/\/+$/, "");
+		if (!base) return;
+		const headers = { Authorization: "Bearer " + token, "X-Koma": "1" };
+		let done = true;
+
+		try {
+			const r = await fetch(base + "/api/backup/tachibk", { headers });
+			if (r.ok) {
+				const j = await r.json().catch(() => ({}));
+				if (typeof j.data === "string" && j.data.length) {
+					// the copy keeps the time the accounts server gave it, so a phone can tell which is newer
+					await this.blobPut(key, { data: j.data }, Number(j.updated) || Date.now());
+				}
+			} else if (r.status !== 404) {
+				done = false;
+			}
+		} catch (e) {
+			done = false;
+		}
+
+		let cursor = null;
+		let pages = 0;
+		while (done) {
+			const q = base + "/api/history?limit=" + HISTORY_PAGE_MAX + (cursor ? "&cursor=" + encodeURIComponent(cursor) : "");
+			let page;
+			try {
+				const r = await fetch(q, { headers });
+				if (!r.ok) {
+					done = false;
+					break;
+				}
+				page = await r.json().catch(() => ({}));
+			} catch (e) {
+				done = false;
+				break;
+			}
+			for (const record of page.records || []) await this.saveHistory(key, record, { keepTimes: true });
+			cursor = page.next || null;
+			if (!cursor || ++pages >= MIGRATE_PAGES) break;
+		}
+
+		// Only a finished pass is remembered: a half copy is taken again on the next call, and a record that is
+		// already here is left alone because the same work at the same time is one reading.
+		if (done) await this.s.put("mig:" + key, Date.now());
+	}
+
+	// --- the saved copy: base64 split into pieces small enough for storage ---
+
+	async blobGet(key) {
+		const meta = await this.s.get("b:" + key);
+		if (!meta) return json({ data: null, updated: null });
+		const keys = Array.from({ length: meta.n }, (_, i) => `b:${key}:${i}`);
+		const parts = await this.s.get(keys);
+		const data = keys.map((k) => parts.get(k) || "").join("");
+		return json({ data, updated: meta.updated });
+	}
+
+	async blobPut(key, { data }, updated = Date.now()) {
+		if (typeof data !== "string" || data.length === 0) throw new HttpError(400, "Nothing to save");
+		if (data.length > MAX_PROGRESS) throw new HttpError(413, "Too large");
+		const old = await this.s.get("b:" + key);
+		const n = Math.ceil(data.length / CHUNK);
+		const entries = {};
+		for (let i = 0; i < n; i++) entries[`b:${key}:${i}`] = data.slice(i * CHUNK, (i + 1) * CHUNK);
+		entries["b:" + key] = { n, updated };
+		const all = Object.entries(entries);
+		for (let i = 0; i < all.length; i += 100) await this.s.put(Object.fromEntries(all.slice(i, i + 100)));
+		if (old && old.n > n) {
+			await this.s.delete(Array.from({ length: old.n - n }, (_, i) => `b:${key}:${n + i}`));
+		}
+		return json({ ok: true, updated });
+	}
+
+	async blobDelete(key) {
+		const meta = await this.s.get("b:" + key);
+		if (meta) await this.s.delete(["b:" + key, ...Array.from({ length: meta.n }, (_, i) => `b:${key}:${i}`)]);
+		return json({ ok: true });
+	}
+
+	async listBackups(key) {
+		const meta = await this.s.get("b:" + key);
+		return json({ slots: [{ name: SLOT, updated: meta?.updated || null, chunks: meta?.n || 0 }] });
+	}
+
+	async syncInfo() {
+		return json({
+			version: 2,
+			slots: [SLOT],
+			history: { max_records: HISTORY_MAX, page_max: HISTORY_PAGE_MAX, bulk_max: HISTORY_BULK },
+			limits: { max_blob_bytes: MAX_PROGRESS, chunk_bytes: CHUNK },
+		});
+	}
+
+	// --- reading history: one record per work, newest first ---
+
+	async getHistory(key, work) {
+		const record = await this.s.get("h:" + key + ":" + work);
+		if (!record) throw new HttpError(404, "No history for this work");
+		return json({ record });
+	}
+
+	async listHistory(key, params) {
+		const asked = Math.floor(Number(params.get("limit")) || HISTORY_PAGE);
+		const limit = Math.max(1, Math.min(HISTORY_PAGE_MAX, asked));
+		const since = Math.floor(Number(params.get("since")) || 0);
+		const index = "hx:" + key + ":";
+		const opts = { prefix: index, limit };
+		// the index runs newest first, so "changed since" is everything before that point
+		if (since > 0) opts.end = index + invTime(since - 1) + ":";
+		const cursor = String(params.get("cursor") || "");
+		if (cursor) {
+			// start after the row the last page ended on
+			opts.start = index + cursor;
+			opts.limit = limit + 1;
+		}
+		const page = await this.s.list(opts);
+		const rows = [...page.entries()];
+		if (cursor && rows.length && rows[0][0] === opts.start) rows.shift();
+		rows.length = Math.min(rows.length, limit);
+		const records = await this.recordsFor(key, rows.map(([, work]) => work));
+		const next = rows.length === limit ? rows[rows.length - 1][0].slice(index.length) : null;
+		const out = { records, next };
+		if (since > 0) out.deleted = await this.tombstones(key, since);
+		return json(out);
+	}
+
+	async recordsFor(key, works) {
+		if (!works.length) return [];
+		const found = await this.s.get(works.map((w) => "h:" + key + ":" + w));
+		return works.map((w) => found.get("h:" + key + ":" + w)).filter(Boolean);
+	}
+
+	async putHistory(key, pathWork, payload) {
+		const record = await historyRecord(payload, pathWork);
+		return json(await this.saveHistory(key, record));
+	}
+
+	async pushHistory(key, payload) {
+		const list = Array.isArray(payload) ? payload : Array.isArray(payload?.records) ? payload.records : null;
+		if (!list) throw new HttpError(400, "Send {records: [...]}");
+		if (list.length > HISTORY_BULK) throw new HttpError(413, "Too many records in one call");
+		const saved = [];
+		let stale = 0;
+		// one at a time: the count of records has to stay right
+		for (const item of list) {
+			const done = await this.saveHistory(key, await historyRecord(item, null));
+			if (done.stale) stale++;
+			else saved.push(done.record);
+		}
+		return json({ saved: saved.length, stale, records: saved });
+	}
+
+	async saveHistory(key, record, { keepTimes = false } = {}) {
+		const idKey = "h:" + key + ":" + record.work_id;
+		const old = await this.s.get(idKey);
+		// the newest client timestamp wins: an older push never overwrites a newer read
+		if (old && old.updated_at > record.updated_at) return { record: old, stale: true };
+		if (old && keepTimes && old.updated_at === record.updated_at) return { record: old, stale: true };
+		const now = Date.now();
+		const stored = keepTimes
+			? { ...record, created_at: record.created_at || old?.created_at || now, server_updated_at: record.server_updated_at || now }
+			: { ...record, title: record.title || old?.title || null, created_at: old?.created_at || now, server_updated_at: now };
+		if (old) await this.s.delete("hx:" + key + ":" + invTime(old.server_updated_at) + ":" + record.work_id);
+		await this.s.put({ [idKey]: stored, ["hx:" + key + ":" + invTime(stored.server_updated_at) + ":" + record.work_id]: record.work_id });
+		if (!old) {
+			const count = ((await this.s.get("hc:" + key)) || 0) + 1;
+			await this.s.put("hc:" + key, count);
+			if (count > HISTORY_MAX) await this.trimHistory(key, count - HISTORY_MAX);
+		}
+		return { record: stored, stale: false };
+	}
+
+	async trimHistory(key, over) {
+		const index = "hx:" + key + ":";
+		const oldest = await this.s.list({ prefix: index, reverse: true, limit: Math.min(over, 200) });
+		const keys = [];
+		for (const [k, work] of oldest) keys.push(k, "h:" + key + ":" + work);
+		if (keys.length) await this.s.delete(keys);
+		await this.s.put("hc:" + key, HISTORY_MAX);
+	}
+
+	async deleteHistory(key, work) {
+		const record = await this.s.get("h:" + key + ":" + work);
+		if (record) {
+			await this.s.delete(["h:" + key + ":" + work, "hx:" + key + ":" + invTime(record.server_updated_at) + ":" + work]);
+			const count = (await this.s.get("hc:" + key)) || 0;
+			await this.s.put("hc:" + key, Math.max(0, count - 1));
+		}
+		// a tombstone tells the other device the record went away
+		const now = Date.now();
+		await this.s.put("ht:" + key + ":" + invTime(now) + ":" + work, { work_id: work, deleted_at: now });
+		await this.pruneTombstones(key);
+		return json({ ok: true });
+	}
+
+	async clearHistory(key) {
+		const index = "hx:" + key + ":";
+		let deleted = 0;
+		for (;;) {
+			const page = await this.s.list({ prefix: index, limit: 100 });
+			if (page.size === 0) break;
+			const keys = [];
+			for (const [k, work] of page) keys.push(k, "h:" + key + ":" + work);
+			await this.s.delete(keys);
+			deleted += page.size;
+			if (deleted >= HISTORY_MAX) break;
+		}
+		await this.s.delete("hc:" + key);
+		return json({ ok: true, deleted });
+	}
+
+	async tombstones(key, since) {
+		const index = "ht:" + key + ":";
+		const page = await this.s.list({ prefix: index, limit: 200, end: index + invTime(since - 1) + ":" });
+		return [...page.values()];
+	}
+
+	async pruneTombstones(key) {
+		const index = "ht:" + key + ":";
+		const cutoff = Date.now() - TOMBSTONE_DAYS * DAY;
+		const page = await this.s.list({ prefix: index, limit: 100, start: index + invTime(cutoff) });
+		if (page.size) await this.s.delete([...page.keys()]);
+	}
+
+	// --- deleting an account takes everything it owns here with it ---
+
+	async purge(key) {
+		if (!key) throw new HttpError(400, "Send the account id");
+		const del = [];
+		const all = await this.s.list();
+		for (const [k] of all) {
+			const p = k.split(":");
+			if (p[0] === "b" && p[1] === key) del.push(k);
+			else if (p[0] === "h" && p[1] === key) del.push(k);
+			else if (p[0] === "hx" && p[1] === key) del.push(k);
+			else if (p[0] === "ht" && p[1] === key) del.push(k);
+			else if (p[0] === "hc" && p[1] === key) del.push(k);
+			else if (p[0] === "mig" && p[1] === key) del.push(k);
+		}
+		for (let i = 0; i < del.length; i += 100) await this.s.delete(del.slice(i, i + 100));
+		return del.length;
+	}
+}
+
+// --- the shapes, kept the same as the accounts server's so a client needs no second parser ---
+
+// Storage keys are read in ascending order, so time is written backwards: newest first.
+function invTime(ts) {
+	return String(Math.max(0, 9999999999999 - Math.floor(Number(ts) || 0))).padStart(13, "0");
+}
+
+// The id kone uses for a work: sha1 of the lowercased title with everything but letters and digits dropped.
+async function historyWorkId(workId, title) {
+	const id = String(workId || "").trim();
+	if (id) {
+		if (!/^w[0-9a-f]{8,40}$/.test(id)) throw new HttpError(400, "Bad work id");
+		return id;
+	}
+	const name = String(title || "").trim();
+	if (!name) throw new HttpError(400, "Send a title or a work id");
+	const normalized = name.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "") || name;
+	const digest = await crypto.subtle.digest("SHA-1", new TextEncoder().encode(normalized));
+	const hex = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+	return "w" + hex.slice(0, 16);
+}
+
+// One history record, from whatever the client could send. Everything about the chapter is optional.
+async function historyRecord(payload, pathWork) {
+	if (!payload || typeof payload !== "object") throw new HttpError(400, "Bad request");
+	const title = clip(payload.title ?? payload.manga?.title, 300);
+	const chapter = payload.chapter && typeof payload.chapter === "object" ? payload.chapter : {};
+	const page = intOrNull(payload.page);
+	const pages = intOrNull(payload.pages ?? payload.total_pages);
+	let percent = Number(payload.percent);
+	percent = Number.isFinite(percent) ? Math.round(Math.min(1, Math.max(0, percent)) * 10000) / 10000 : null;
+	if (percent == null && page != null && pages) percent = Math.round((page / pages) * 10000) / 10000;
+	const at = Number(payload.updated_at ?? payload.updatedAt);
+	const now = Date.now();
+	return {
+		work_id: await historyWorkId(pathWork || payload.work_id || payload.workId, title),
+		title: title || null,
+		source: clip(payload.source, 64),
+		source_id: clip(payload.source_id ?? payload.sourceId, 512),
+		chapter: {
+			id: clip(chapter.id ?? payload.chapter_id, 64),
+			name: clip(chapter.name ?? payload.chapter_name, 200),
+			number: clip(chapter.number ?? payload.chapter_number, 32),
+			url: clip(chapter.url ?? payload.chapter_url, 2048),
+		},
+		page,
+		pages,
+		percent,
+		read: payload.read === undefined ? true : !!payload.read,
+		updated_at: Number.isFinite(at) && at > 0 ? Math.min(Math.floor(at), now) : now,
+	};
+}
+
+function clip(v, max) {
+	if (v == null) return null;
+	const s = String(v).trim();
+	return s ? s.slice(0, max) : null;
+}
+
+function intOrNull(v) {
+	const n = Number(v);
+	if (!Number.isFinite(n) || n < 0) return null;
+	return Math.min(1000000, Math.floor(n));
+}
+
+class HttpError extends Error {
+	constructor(status, message) {
+		super(message);
+		this.status = status;
+	}
+}
+
+function json(obj, status = 200) {
+	return new Response(JSON.stringify(obj), {
+		status,
+		headers: { "Content-Type": "application/json; charset=utf-8" },
+	});
+}
+
+async function body(request) {
+	try {
+		return await request.json();
+	} catch {
+		throw new HttpError(400, "Bad request");
+	}
+}

@@ -1,0 +1,19 @@
+name = "kone-progress"
+main = "src/index.js"
+compatibility_date = "2025-06-01"
+workers_dev = true
+
+# Where the accounts live. This Worker never keeps a password: it asks that server who a token belongs to.
+[vars]
+ACCOUNTS_URL = "https://mango-accounts.adhm60160.workers.dev"
+
+[[durable_objects.bindings]]
+name = "STORE"
+class_name = "ProgressStore"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["ProgressStore"]
+
+# PROGRESS_KEY is a secret, set by the deploy workflow from the GitHub secret of the same name. The accounts
+# server sends it when an account is deleted, so the data here goes with the account.
