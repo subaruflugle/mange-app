@@ -28,6 +28,10 @@ const TRANSLATE_MAX_TOKENS = 4096; // room for the answer
 const TRANSLATE_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 const TRANSLATE_MODEL_AGAIN = "@cf/mistralai/mistral-small-3.1-24b-instruct";
 const TRANSLATE_MODEL_SCOUT = "@cf/meta/llama-4-scout-17b-16e-instruct";
+const TRANSLATE_MODEL_GLM = "@cf/zai-org/glm-4.7-flash";
+// mo-ai is the account's other app: seven Workers AI models behind one signed-in API of its own.
+const MOAI_URL = "https://mo-ai-api.adhm60160.workers.dev";
+const MOAI_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 const GROQ_MODEL_AGAIN = "qwen/qwen3.8-27b";
 const QUIET_MILLIS = 60000; // how long a service that is out of quota is left alone
 let GEMINI_QUIET_UNTIL = 0;
@@ -38,6 +42,11 @@ const PROVIDERS = {
 	cf: (store, lines, lang, source) => store.viaCloudflare(lines, lang, source),
 	cfagain: (store, lines, lang, source) => store.viaCloudflareModel(TRANSLATE_MODEL_AGAIN, lines, lang, source),
 	cfscout: (store, lines, lang, source) => store.viaCloudflareModel(TRANSLATE_MODEL_SCOUT, lines, lang, source),
+	cfglm: (store, lines, lang, source) => store.viaCloudflareModel(TRANSLATE_MODEL_GLM, lines, lang, source),
+	moai: (store, lines, lang, source) => store.viaMoAi(lines, lang, source),
+	mistral: (store, lines, lang, source) => store.viaMistral(lines, lang, source),
+	openrouter: (store, lines, lang, source) => store.viaOpenRouter(lines, lang, source),
+	huggingface: (store, lines, lang, source) => store.viaHuggingFace(lines, lang, source),
 	gemini: (store, lines, lang, source) => store.viaGemini(lines, lang, source),
 	groq: (store, lines, lang, source) => store.viaGroq(lines, lang, source),
 	groqagain: (store, lines, lang, source) =>
@@ -234,7 +243,21 @@ export class ProgressStore extends DurableObject {
 	// The order the page is offered to: Cloudflare first because it reads the whole page at once, then the free
 	// spares. A provider is only in the chain when the server holds what it needs.
 	chain() {
-		return ["cf", "cfagain", "cfscout", "gemini", "groq", "groqagain", "mymemory", "gtx"];
+		return [
+			"cf",
+			"cfagain",
+			"cfscout",
+			"cfglm",
+			"moai",
+			"gemini",
+			"groq",
+			"groqagain",
+			"mistral",
+			"openrouter",
+			"huggingface",
+			"mymemory",
+			"gtx",
+		];
 	}
 
 	// Lines the provider left empty, asked for one at a time. A handful at most, so a slow answer cannot hold
@@ -319,6 +342,63 @@ export class ProgressStore extends DurableObject {
 
 	// Gemini reads the page in one request, the way Cloudflare does. The key and the model are the server's, and
 	// without the key this provider is passed over.
+	// mo-ai answers on its own shape: one signed-in request per page, and the text is under "answer".
+	async viaMoAi(lines, lang, source) {
+		const token = String(this.env.MOAI_TOKEN || "").trim();
+		if (!token) throw new Error("no token");
+		const base = String(this.env.MOAI_URL || MOAI_URL).replace(/\/+$/, "");
+		const question = "source language: " + source + "\ntarget language: " + lang + "\n" + JSON.stringify(lines);
+		const answer = await fetch(base + "/api/chat", {
+			method: "POST",
+			headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+			body: JSON.stringify({
+				model: String(this.env.MOAI_MODEL || MOAI_MODEL).trim(),
+				noDraw: true,
+				messages: [{ role: "user", content: TRANSLATE_SYSTEM + "\n\n" + question }],
+			}),
+			signal: AbortSignal.timeout(TRANSLATE_TIMEOUT),
+		});
+		// A spent day, a rate ceiling or a dead model is one more provider that did not answer this page.
+		if (!answer.ok) throw new Error("HTTP " + answer.status);
+		const j = await answer.json().catch(() => ({}));
+		return { translations: readTranslations(String(j?.answer || ""), lines) };
+	}
+
+	async viaMistral(lines, lang, source) {
+		return this.viaOpenAi(
+			"https://api.mistral.ai/v1/chat/completions",
+			String(this.env.MISTRAL_KEY || "").trim(),
+			String(this.env.MISTRAL_MODEL || "mistral-small-latest").trim(),
+			lines,
+			lang,
+			source,
+		);
+	}
+
+	// OpenRouter's free models are picked by name, and the name belongs to the server's settings, not the code.
+	async viaOpenRouter(lines, lang, source) {
+		return this.viaOpenAi(
+			"https://openrouter.ai/api/v1/chat/completions",
+			String(this.env.OPENROUTER_KEY || "").trim(),
+			String(this.env.OPENROUTER_MODEL || "").trim(),
+			lines,
+			lang,
+			source,
+		);
+	}
+
+	// Hugging Face answers on the same OpenAI shape through its router; the model is the server's choice.
+	async viaHuggingFace(lines, lang, source) {
+		return this.viaOpenAi(
+			"https://router.huggingface.co/v1/chat/completions",
+			String(this.env.HF_KEY || "").trim(),
+			String(this.env.HF_MODEL || "").trim(),
+			lines,
+			lang,
+			source,
+		);
+	}
+
 	async viaGemini(lines, lang, source) {
 		const key = String(this.env.GEMINI_KEY || "").trim();
 		if (!key) throw new Error("no key");
