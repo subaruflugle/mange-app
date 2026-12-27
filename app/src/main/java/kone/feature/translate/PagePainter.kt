@@ -52,10 +52,7 @@ internal object PagePainter {
             val background = edgeColour(page, room)
             // The old words go under a flat fill of the bubble's own colour, kept inside the room: a blurred copy
             // of the block leaves the words it covered showing through as a grey smear.
-            canvas.save()
-            canvas.clipRect(room)
-            canvas.drawRect(box, fill(background))
-            canvas.restore()
+            canvas.drawRect(room, fill(background))
             if (draw(canvas, text, room, background, box.height(), rightToLeft, typeface)) painted++
         }
         return painted
