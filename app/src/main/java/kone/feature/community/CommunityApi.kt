@@ -71,9 +71,9 @@ class CommunityApi(
     /** [cachedAdmin] as it changes, so what the app shows follows a sign-in or a sign-out. */
     val adminChanges: Flow<Boolean> = adminPref.changes()
 
-    /** [warnings] without NSFW, which no account may see, whatever the settings hold. */
+    /** [warnings] with NSFW allowed for the admin account alone, whatever the settings hold. */
     fun contentWarnings(warnings: Set<ContentWarning>): Set<ContentWarning> =
-        warnings - ContentWarning.NSFW
+        if (cachedAdmin) warnings + ContentWarning.NSFW else warnings - ContentWarning.NSFW
 
     val isSignedIn: Boolean
         get() = tokenPref.get().isNotEmpty()

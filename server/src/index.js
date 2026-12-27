@@ -44,6 +44,7 @@ const PROVIDERS = {
 	cfscout: (store, lines, lang, source) => store.viaCloudflareModel(TRANSLATE_MODEL_SCOUT, lines, lang, source),
 	cfglm: (store, lines, lang, source) => store.viaCloudflareModel(TRANSLATE_MODEL_GLM, lines, lang, source),
 	moai: (store, lines, lang, source) => store.viaMoAi(lines, lang, source),
+	tokenharbor: (store, lines, lang, source) => store.viaTokenHarbor(lines, lang, source),
 	mistral: (store, lines, lang, source) => store.viaMistral(lines, lang, source),
 	openrouter: (store, lines, lang, source) => store.viaOpenRouter(lines, lang, source),
 	huggingface: (store, lines, lang, source) => store.viaHuggingFace(lines, lang, source),
@@ -252,6 +253,7 @@ export class ProgressStore extends DurableObject {
 			"gemini",
 			"groq",
 			"groqagain",
+			"tokenharbor",
 			"mistral",
 			"openrouter",
 			"huggingface",
@@ -362,6 +364,18 @@ export class ProgressStore extends DurableObject {
 		if (!answer.ok) throw new Error("HTTP " + answer.status);
 		const j = await answer.json().catch(() => ({}));
 		return { translations: readTranslations(String(j?.answer || ""), lines) };
+	}
+
+	// Token Harbor speaks the OpenAI shape, and its :free models cost nothing on a wallet that holds no money.
+	async viaTokenHarbor(lines, lang, source) {
+		return this.viaOpenAi(
+			"https://tokenharbor.ai/v1/chat/completions",
+			String(this.env.TOKENHARBOR_KEY || "").trim(),
+			String(this.env.TOKENHARBOR_MODEL || "").trim(),
+			lines,
+			lang,
+			source,
+		);
 	}
 
 	async viaMistral(lines, lang, source) {
