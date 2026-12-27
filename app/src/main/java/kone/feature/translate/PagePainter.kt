@@ -168,7 +168,6 @@ internal object PagePainter {
     private fun at(page: Bitmap, x: Int, y: Int): Int =
         page.getPixel(x.coerceIn(0, page.width - 1), y.coerceIn(0, page.height - 1))
 
-
     /** The colour most of the surround is: a bubble's white, not the mix of it and the drawing behind it. */
     private fun dominantOf(colours: IntArray): Int {
         if (colours.isEmpty()) return Color.WHITE
