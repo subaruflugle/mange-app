@@ -89,9 +89,7 @@ internal object BubbleMerge {
         }
         val letters = members.map { it.lineHeight }.filter { it > 0 }.sorted()
         val letter = if (letters.isEmpty()) 0 else letters[letters.size / 2]
-        // Latin words are separated by a space; a column of Japanese, Chinese or Korean runs on without one.
-        val glue = if (vertical) "" else " "
-        return PageBlock(ordered.first().id, ordered.joinToString(glue) { it.text }, box, letter)
+        return PageBlock(ordered.first().id, ordered.joinToString("\n") { it.text }, box, letter)
     }
 
     /** Pieces closer than this many letter heights are one bubble. */

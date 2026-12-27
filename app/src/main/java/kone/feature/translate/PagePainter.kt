@@ -47,16 +47,11 @@ internal object PagePainter {
             val text = lines[block.id]?.trim()?.takeIf { it.isNotEmpty() } ?: continue
             val box = tight(block.box, page)
             if (box.width() < 4 || box.height() < 4) continue
-            // The words may use the room the bubble has under the original line rather than be cut short.
-            val room = minOf(page.height - box.top, (box.height() * GROW).toInt()).coerceAtLeast(box.height())
-            val used = Rect(box.left, box.top, box.right, box.top + room)
-            // The colour is read around the block itself: the grown rect reaches past the bubble into the panel
-            // behind it, and a dark panel would put white words on a white bubble.
             val background = dominantOf(surround(page, box))
-            val patch = patchOf(page, used)
-            canvas.drawBitmap(patch, used.left.toFloat(), used.top.toFloat(), soft)
+            val patch = patchOf(page, box)
+            canvas.drawBitmap(patch, box.left.toFloat(), box.top.toFloat(), soft)
             patch.recycle()
-            if (draw(canvas, text, used, background, box.height(), rightToLeft, typeface)) painted++
+            if (draw(canvas, text, box, background, block.lineHeight, rightToLeft, typeface)) painted++
         }
         return painted
     }
@@ -155,7 +150,7 @@ internal object PagePainter {
         text: String,
         box: Rect,
         background: Int,
-        originalHeight: Int,
+        lineHeight: Int,
         rightToLeft: Boolean,
         typeface: Typeface?,
     ): Boolean {
@@ -171,7 +166,7 @@ internal object PagePainter {
 
         // The largest size the box can hold, so the translation fills the room the original words had; it only
         // comes down when the words do not fit at that size.
-        var size = min(min(height.toFloat(), originalHeight * GROW), MAX_SIZE)
+        var size = min(height.toFloat(), MAX_SIZE)
         var ready: StaticLayout? = null
         while (size >= MIN_SIZE) {
             paint.textSize = size
@@ -226,10 +221,9 @@ internal object PagePainter {
             .setEllipsize(if (ellipsize) TextUtils.TruncateAt.END else null)
             .build()
 
-    private const val PADDING = 2
+    private const val PADDING = 5
     private const val MIN_BOX = 14
-    private const val MIN_SIZE = 5f
+    private const val MIN_SIZE = 3.5f
     private const val MAX_SIZE = 48f
     private const val FEATHER = 1.6f
-    private const val GROW = 1.8f
 }
