@@ -306,7 +306,6 @@ class ReaderActivity : BaseActivity() {
                 val translateButton by translatePrefs.button.collectAsState()
                 val translateOn by translateController.mode.collectAsState()
                 val translateProgress by translateController.progress.collectAsState()
-                val translateMessage by translateController.message.collectAsState()
                 var translateLanguage by remember { mutableStateOf(translateController.language) }
 
                 LaunchedEffect(Unit) {
@@ -343,7 +342,6 @@ class ReaderActivity : BaseActivity() {
                     on = translateOn,
                     progress = translateProgress,
                     pages = state.totalPages,
-                    message = translateMessage,
                     language = translateLanguage,
                     onToggle = {
                         val page = state.currentChapter?.pages?.getOrNull(state.currentPage - 1)
@@ -364,7 +362,6 @@ class ReaderActivity : BaseActivity() {
                             translateController.ask(it)
                         }
                     },
-                    onDismissMessage = { translateController.clearMessage() },
                 )
 
                 if (!state.menuVisible && showPageNumber) {

@@ -27,7 +27,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import dev.icerock.moko.resources.StringResource
 import kone.feature.translate.TranslationController
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
@@ -63,11 +62,9 @@ fun ReaderTranslateOverlay(
     on: Boolean,
     progress: TranslationController.Progress?,
     pages: Int,
-    message: TranslationController.Message?,
     language: String,
     onToggle: () -> Unit,
     onLanguage: (String) -> Unit,
-    onDismissMessage: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     if (!visible) return
@@ -102,36 +99,6 @@ fun ReaderTranslateOverlay(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
-                    )
-                }
-            }
-        }
-
-        if (message != null) {
-            Surface(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(horizontal = 16.dp, vertical = 24.dp)
-                    .fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                tonalElevation = 4.dp,
-                onClick = onDismissMessage,
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Text(
-                        text = stringResource(message.text),
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        text = stringResource(MR.strings.action_ok),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
                     )
                 }
             }
@@ -181,14 +148,3 @@ fun ReaderTranslateOverlay(
         }
     }
 }
-
-/** The reason a translation could not be made, as the sentence the reader shows. */
-private val TranslationController.Message.text: StringResource
-    get() = when (this) {
-        TranslationController.Message.SubscribersOnly -> MR.strings.translate_subscribers_only
-        TranslationController.Message.OutOfPages -> MR.strings.translate_out_of_pages
-        TranslationController.Message.SignIn -> MR.strings.translate_sign_in
-        TranslationController.Message.Unavailable -> MR.strings.translate_unavailable
-        TranslationController.Message.NoText -> MR.strings.translate_no_text
-        TranslationController.Message.Failed -> MR.strings.translate_failed
-    }
