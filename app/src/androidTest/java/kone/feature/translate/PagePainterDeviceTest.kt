@@ -70,6 +70,7 @@ class PagePainterDeviceTest {
         val page = decode(bytes)
         val started = System.currentTimeMillis()
         val script = PageOcr.script(page)
+        val scriptMs = System.currentTimeMillis() - started
         val scripts = if (script == PageScript.LATIN) listOf(script) else listOf(script, PageScript.LATIN)
         val blocks = PageOcr.readAll(page, scripts)
         val ocrMs = System.currentTimeMillis() - started

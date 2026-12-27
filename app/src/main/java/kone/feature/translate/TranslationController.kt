@@ -292,11 +292,11 @@ class TranslationController(
         PageScript.LATIN -> text.replace("\n", " ")
     }
 
-    /** The whole page, band by band, so a strip as tall as it likes is read without holding it all at once. */
     /** The chapter's own script, and latin as well: a page can carry both, and a box found twice is merged. */
     private fun scriptsFor(script: PageScript): List<PageScript> =
         if (script == PageScript.LATIN) listOf(script) else listOf(script, PageScript.LATIN)
 
+    /** The whole page, band by band, so a strip as tall as it likes is read without holding it all at once. */
     private suspend fun readAll(page: Bitmap, scripts: List<PageScript>): List<PageBlock> {
         val found = ArrayList<PageBlock>()
         var top = 0
