@@ -50,9 +50,7 @@ jobs:
             ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
             adb install -r app/build/outputs/apk/debug/app-universal-debug.apk
             adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-            INSTR=$(adb shell pm list instrumentation | grep kone | head -1 | sed 's/.*instrumentation://' | tr -d '\r')
-            echo "instrumentation: $INSTR"
-            adb shell am instrument -w -e class kone.feature.translate.PagePainterDeviceTest "$INSTR"
+            T=$(adb shell pm list instrumentation | grep kone | head -1 | sed 's/.*instrumentation://' | tr -d '\r'); [ -z "$T" ] && T=app.kone.dev.test/androidx.test.runner.AndroidJUnitRunner; echo "instrumentation: $T"; adb shell am instrument -w -e class kone.feature.translate.PagePainterDeviceTest "$T"
             adb pull /sdcard/Android/data/app.kone.dev/files/translate-check ./translate-check
 
       - name: Upload the page
