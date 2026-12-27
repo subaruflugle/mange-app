@@ -287,7 +287,7 @@ export class ProgressStore extends DurableObject {
 		return this.viaOpenAi(
 			"https://api.groq.com/openai/v1/chat/completions",
 			String(this.env.GROQ_KEY || "").trim(),
-			String(this.env.GROQ_MODEL || "llama-3.3-70b-versatile").trim(),
+			String(this.env.GROQ_MODEL || "openai/gpt-oss-120b").trim(),
 			lines, lang, source,
 		);
 	}
