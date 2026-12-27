@@ -307,14 +307,31 @@ class ReaderActivity : BaseActivity() {
                 val translateProgress by translateController.progress.collectAsState()
                 val translateMessage by translateController.message.collectAsState()
                 var translateLanguage by remember { mutableStateOf(translateController.language) }
-                val translateScope = rememberCoroutineScope()
 
-                // A page read while translation is on is translated too, so nothing is left in its own language.
-                LaunchedEffect(state.currentPage, translateOn) {
+                LaunchedEffect(Unit) {
+                    runCatching { communityApi.account() }
+                }()
+
+                // The page on screen is translated first; the pages around it follow behind, one at a time.
+                LaunchedEffect(state.currentPage, translateOn, state.currentChapter?.chapter?.id) {
                     if (!translateOn) return@LaunchedEffect
-                    val page = state.currentChapter?.pages?.getOrNull(state.currentPage - 1) ?: return@LaunchedEffect
-                    translateController.fileFor(page.chapter.chapter.id, page.index) { page.stream?.invoke() }
-                    redrawPage(page)
+                    val chapter = state.currentChapter ?: return@LaunchedEffect
+                    val page = chapter.pages.getOrNull(state.currentPage - 1) ?: return@LaunchedEffect
+                    translateController.showing(chapter.chapter.id, page.index)
+                    page.stream?.let { stream ->
+                        translateController.request(chapter.chapter.id, page.index) { stream.invoke() }
+                    }
+                }
+
+                // A page whose translation lands while it is the one on screen is drawn again, translated.
+                LaunchedEffect(Unit) {
+                    translateController.done.collect { index ->
+                        if (!translateController.mode.value) return@collect
+                        val chapter = viewModel.state.value.currentChapter ?: return@collect
+                        val page = chapter.pages.getOrNull(viewModel.state.value.currentPage - 1)
+                            ?: return@collect
+                        if (page.index == index) redrawPage(page)
+                    }
                 }
 
                 ReaderTranslateOverlay(
@@ -330,14 +347,7 @@ class ReaderActivity : BaseActivity() {
                         val page = state.currentChapter?.pages?.getOrNull(state.currentPage - 1)
                         if (!translateOn) {
                             translateController.turnOn()
-                            if (page != null) {
-                                translateScope.launch {
-                                    translateController.fileFor(page.chapter.chapter.id, page.index) {
-                                        page.stream?.invoke()
-                                    }
-                                    redrawPage(page)
-                                }
-                            }
+                            page?.let { translateController.ask(it) }
                         } else {
                             translateController.turnOff()
                             if (page != null) redrawPage(page)
@@ -346,7 +356,11 @@ class ReaderActivity : BaseActivity() {
                     onLanguage = { code ->
                         translateController.setLanguage(code)
                         translateLanguage = code
-                        state.currentChapter?.pages?.getOrNull(state.currentPage - 1)?.let { redrawPage(it) }
+                        translatePrefs.languageChosen.set(true)
+                        if (!translateOn) translateController.turnOn()
+                        state.currentChapter?.pages?.getOrNull(state.currentPage - 1)?.let {
+                            translateController.ask(it)
+                        }
                     },
                     onDismissMessage = { translateController.clearMessage() },
                 )
@@ -520,6 +534,12 @@ class ReaderActivity : BaseActivity() {
         viewModel.saveHistory()
         isAutoScrolling = false
         super.onPause()
+    }
+
+    /** The page in view, which is the one translation starts from. */
+    private fun TranslationController.ask(page: ReaderPage) {
+        showing(page.chapter.chapter.id, page.index)
+        page.stream?.let { stream -> request(page.chapter.chapter.id, page.index) { stream.invoke() } }
     }
 
     /**
@@ -752,7 +772,6 @@ class ReaderActivity : BaseActivity() {
         val communityApi = remember { applicationContext.appGraph.communityApi }
         val translateButton by translatePrefs.button.collectAsState()
         val translateOn by translateController.mode.collectAsState()
-        val translateScope = rememberCoroutineScope()
         val readingMode = ReadingMode.fromPreference(viewModel.getMangaReadingMode())
 
         val cropBorderPaged by readerPreferences.cropBorders.collectAsState()
@@ -807,20 +826,15 @@ class ReaderActivity : BaseActivity() {
             onPageIndexChangeFinished = {
                 isScrollingThroughPages = false
             },
-            translateVisible = translateButton && (communityApi.cachedAdmin || communityApi.cachedPlan.isNotEmpty()),
+            translateVisible = translateButton && communityApi.isSignedIn,
             translateOn = translateOn,
             onClickTranslate = {
                 val page = state.currentChapter?.pages?.getOrNull(state.currentPage - 1)
-                if (!translateOn) {
+                if (!translatePrefs.languageChosen.get()) {
+                    showTranslateLanguages = true
+                } else if (!translateOn) {
                     translateController.turnOn()
-                    if (page != null) {
-                        translateScope.launch {
-                            translateController.fileFor(page.chapter.chapter.id, page.index) {
-                                page.stream?.invoke()
-                            }
-                            redrawPage(page)
-                        }
-                    }
+                    page?.let { translateController.ask(it) }
                 } else {
                     translateController.turnOff()
                     if (page != null) redrawPage(page)

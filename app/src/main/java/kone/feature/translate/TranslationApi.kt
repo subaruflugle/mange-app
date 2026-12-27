@@ -71,7 +71,9 @@ class TranslationApi(
                     429 -> Outcome.OutOfPages
                     else -> {
                         if (!response.isSuccessful) return@use Outcome.Unavailable
-                        Outcome.Done(readLines(text))
+                        val root = runCatching { parser.parseToJsonElement(text).jsonObject }.getOrNull()
+                        val provider = root?.get("provider")?.jsonPrimitive?.contentOrNull.orEmpty()
+                        Outcome.Done(readLines(text), provider)
                     }
                 }
             }
@@ -90,7 +92,7 @@ class TranslationApi(
     }
 
     sealed interface Outcome {
-        data class Done(val lines: Map<Int, String>) : Outcome
+        data class Done(val lines: Map<Int, String>, val provider: String = "") : Outcome
         data object SubscribersOnly : Outcome
         data object OutOfPages : Outcome
         data object SignIn : Outcome

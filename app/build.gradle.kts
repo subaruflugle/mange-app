@@ -333,6 +333,10 @@ dependencies {
     testImplementation(libs.bundles.test)
     testRuntimeOnly(libs.junit.platform.launcher)
 
+    // The page test draws a real page, which needs the Android framework on the test machine
+    testImplementation(libs.robolectric)
+    testRuntimeOnly(libs.junit.vintage)
+
     // For detecting memory leaks; see https://square.github.io/leakcanary/
     // debugImplementation(libs.leakCanary.android)
     implementation(libs.leakCanary.plumber)

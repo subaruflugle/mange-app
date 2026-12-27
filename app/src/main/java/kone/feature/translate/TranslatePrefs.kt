@@ -14,8 +14,14 @@ import tachiyomi.core.common.preference.PreferenceStore
 @SingleIn(AppScope::class)
 class TranslatePrefs(preferenceStore: PreferenceStore) {
 
-    /** Whether the reader offers the translate button. Off until it is turned on in the settings. */
-    val button: Preference<Boolean> = preferenceStore.getBoolean(Preference.privateKey("translate_button"), false)
+    /** Whether the reader offers the translate button. On until it is turned off in the settings. */
+    val button: Preference<Boolean> = preferenceStore.getBoolean(Preference.privateKey("translate_button"), true)
+
+    /** Whether a language was ever picked, so the first press can ask for one before it translates. */
+    val languageChosen: Preference<Boolean> = preferenceStore.getBoolean(
+        Preference.privateKey("translate_language_chosen"),
+        false,
+    )
 
     /** The language the translation is written in. */
     val language: Preference<String> = preferenceStore.getString(Preference.privateKey("translate_language"), "ar")

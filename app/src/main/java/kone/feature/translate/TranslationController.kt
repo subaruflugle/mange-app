@@ -4,31 +4,35 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Rect
+import android.util.Log
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import kone.core.metro.AppCoroutineScope
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.io.InputStream
+import kotlin.math.abs
 import kotlin.math.min
 
 /**
  * Turning a page into its translated self: read it, translate it, take the old words out, keep the picture.
  *
- * A page is worked on once and kept as a file in the cache, so turning translation on and off again costs
- * nothing, and a page that is read twice is only translated once. The whole page is worked on, not the part of
- * it on screen: a long strip is read in bands, which keeps the memory of one page bounded however tall it is.
+ * The page on screen is translated first and everything else follows behind it, so a chapter of any length shows
+ * its first translated page in seconds. A page is kept as a file in the cache once it is done, so turning
+ * translation on and off again costs nothing, and a page that is read twice is only translated once.
  */
 @Inject
 @SingleIn(AppScope::class)
@@ -51,9 +55,17 @@ class TranslationController(
     private val _message = MutableStateFlow<Message?>(null)
     val message: StateFlow<Message?> = _message.asStateFlow()
 
-    private val jobs = mutableMapOf<String, Deferred<File?>>()
-    private val lock = Mutex()
+    /** The page whose translation just landed, so the reader can draw it again if it is the one on screen. */
+    private val _done = MutableSharedFlow<Int>(extraBufferCapacity = 16)
+    val done: SharedFlow<Int> = _done.asSharedFlow()
+
+    private val waiting = LinkedHashMap<Int, () -> InputStream?>()
     private val scripts = mutableMapOf<Long, PageScript>()
+    private val guard = Any()
+    private val tick = Channel<Unit>(Channel.CONFLATED)
+    private var worker: Job? = null
+    private var chapterId = 0L
+    private var visible = 0
 
     val language: String
         get() = prefs.language.get()
@@ -61,7 +73,7 @@ class TranslationController(
     fun setLanguage(code: String) {
         if (prefs.language.get() == code) return
         prefs.language.set(code)
-        jobs.clear()
+        stop()
         cacheDir().deleteRecursively()
     }
 
@@ -70,32 +82,48 @@ class TranslationController(
         _mode.value = true
     }
 
+    /** Stops the work in hand. The pages already translated stay, so turning it back on costs nothing. */
     fun turnOff() {
         _mode.value = false
         _progress.value = null
+        stop()
     }
 
     fun clearMessage() {
         _message.value = null
     }
 
-    /**
-     * The translated page, waiting for it if it is not ready yet. Null when it could not be made, which leaves
-     * the page as it was.
-     */
-    fun streamFor(chapterId: Long, index: Int, stream: () -> InputStream?): InputStream? {
-        if (!_mode.value) return null
-        val file = runBlocking { fileFor(chapterId, index, stream) } ?: return null
-        return runCatching { file.inputStream() }.getOrNull()
+    /** The page on screen: it goes first, and the pages around it follow in the order they are read. */
+    fun showing(chapter: Long, index: Int) {
+        if (chapter != chapterId) {
+            chapterId = chapter
+            stop()
+            synchronized(guard) { waiting.clear() }
+        }
+        visible = index
+        tick.trySend(Unit)
     }
 
-    /** The translated page as a file, translating it first if this is the first time it is asked for. */
-    suspend fun fileFor(chapterId: Long, index: Int, stream: () -> InputStream?): File? {
+    /** Asks for a page, without waiting for it: the page it returns is the translated one, or none yet. */
+    fun request(chapter: Long, index: Int, stream: () -> InputStream?) {
+        if (!_mode.value) return
+        if (chapter != chapterId) showing(chapter, index)
+        if (cached(keyOf(chapter, index)) != null) return
+        synchronized(guard) {
+            if (waiting.size < MAX_WAITING) waiting.putIfAbsent(index, stream)
+        }
+        start()
+    }
+
+    /**
+     * The translated page if it is ready, and nothing if it is not: the reader draws the page as it is and draws it
+     * again once [done] says the translation landed.
+     */
+    fun streamFor(chapter: Long, index: Int, stream: () -> InputStream?): InputStream? {
         if (!_mode.value) return null
-        val key = keyOf(chapterId, index)
-        cached(key)?.let { return it }
-        val job = lock.withLock { jobs.getOrPut(key) { scope.async { build(chapterId, index, stream, key) } } }
-        return runCatching { job.await() }.getOrNull()
+        cached(keyOf(chapter, index))?.let { return runCatching { it.inputStream() }.getOrNull() }
+        request(chapter, index, stream)
+        return null
     }
 
     private fun cached(key: String): File? = File(cacheDir(), "$key.jpg").takeIf { it.isFile && it.length() > 0L }
@@ -105,34 +133,79 @@ class TranslationController(
 
     private fun keyOf(chapterId: Long, index: Int): String = "$chapterId-$index-$language"
 
-    private suspend fun build(chapterId: Long, index: Int, stream: () -> InputStream?, key: String): File? =
-        withContext(Dispatchers.IO) {
-            _progress.value = Progress(index + 1, 0)
-            try {
-                val bytes = runCatching { stream()?.use { it.readBytes() } }.getOrNull() ?: return@withContext null
-                val page = decode(bytes) ?: return@withContext null
-                try {
-                    val script = scripts[chapterId] ?: PageOcr.script(page).also { scripts[chapterId] = it }
-                    val blocks = readAll(page, script)
-                    if (blocks.isEmpty()) return@withContext null
-                    val lines = translate(chapterId, script, blocks)
-                    if (lines.isEmpty()) return@withContext null
-                    PagePainter.paint(page, blocks, lines)
-                    save(page, key)
-                } finally {
-                    page.recycle()
+    private fun start() {
+        if (worker?.isActive == true) return
+        worker = scope.launch { work() }
+    }
+
+    private fun stop() {
+        worker?.cancel()
+        worker = null
+    }
+
+    /** One page at a time, the one on screen first and then the nearest one to it. */
+    private suspend fun work() {
+        while (_mode.value) {
+            val next = pick()
+            if (next == null) {
+                val woken = withTimeoutOrNull(IDLE_MILLIS) { tick.receive() }
+                if (woken == null) return
+                continue
+            }
+            val stream = synchronized(guard) { waiting.remove(next) } ?: continue
+            _progress.value = Progress(next + 1, 0)
+            val file = runCatching { build(next, stream, keyOf(chapterId, next)) }
+                .onFailure {
+                    Log.e(TAG, "page $next could not be translated", it)
+                    _message.value = Message.Failed
                 }
+                .getOrNull()
+            _progress.value = null
+            if (file != null) _done.emit(next)
+        }
+    }
+
+    private fun pick(): Int? = synchronized(guard) {
+        if (waiting.isEmpty()) {
+            null
+        } else if (waiting.containsKey(visible)) {
+            visible
+        } else {
+            waiting.keys.minByOrNull { abs(it - visible) }
+        }
+    }
+
+    private suspend fun build(index: Int, stream: () -> InputStream?, key: String): File? =
+        withContext(Dispatchers.IO) {
+            val bytes = runCatching { stream()?.use { it.readBytes() } }.getOrNull() ?: return@withContext null
+            val page = decode(bytes) ?: return@withContext null
+            try {
+                val script = scripts[chapterId] ?: PageOcr.script(page).also { scripts[chapterId] = it }
+                val blocks = readAll(page, script)
+                Log.d(TAG, "page $index: script=$script blocks=${blocks.size} size=${page.width}x${page.height}")
+                if (blocks.isEmpty()) {
+                    _message.value = Message.NoText
+                    return@withContext null
+                }
+                val lines = translate(script, blocks)
+                Log.d(TAG, "page $index: translated=${lines.size}/${blocks.size}")
+                if (lines.isEmpty()) return@withContext null
+                PagePainter.paint(page, blocks, lines)
+                save(page, key)
             } finally {
-                _progress.value = null
+                page.recycle()
             }
         }
 
-    private suspend fun translate(chapterId: Long, script: PageScript, blocks: List<PageBlock>): Map<Int, String> {
+    private suspend fun translate(script: PageScript, blocks: List<PageBlock>): Map<Int, String> {
         val out = HashMap<Int, String>(blocks.size)
         for (chunk in blocks.chunked(MAX_LINES)) {
             val asked = chunk.map { it.copy(text = sentenceOf(it.text, script)) }
             when (val answer = api.translate(chapterId, language, script, asked)) {
-                is TranslationApi.Outcome.Done -> out.putAll(answer.lines)
+                is TranslationApi.Outcome.Done -> {
+                    Log.d(TAG, "provider=${answer.provider} lines=${answer.lines.size}")
+                    out.putAll(answer.lines)
+                }
                 TranslationApi.Outcome.SubscribersOnly -> {
                     _message.value = Message.SubscribersOnly
                     turnOff()
@@ -201,8 +274,15 @@ class TranslationController(
         val options = BitmapFactory.Options().apply {
             inSampleSize = sample
             inPreferredConfig = Bitmap.Config.ARGB_8888
+            // The page is painted on, and a bitmap read from a file is read-only unless it is asked not to be.
+            inMutable = true
         }
-        return runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) }.getOrNull()
+        val page = runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) }.getOrNull()
+        return if (page != null && !page.isMutable) {
+            page.copy(Bitmap.Config.ARGB_8888, true).also { page.recycle() }
+        } else {
+            page
+        }
     }
 
     private fun save(page: Bitmap, key: String): File? {
@@ -221,10 +301,13 @@ class TranslationController(
     /** One page being translated, for the progress the reader shows. */
     data class Progress(val number: Int, val pages: Int)
 
-    enum class Message { SubscribersOnly, OutOfPages, SignIn, Unavailable }
+    enum class Message { SubscribersOnly, OutOfPages, SignIn, Unavailable, NoText, Failed }
 
     private companion object {
+        const val TAG = "KoneTranslate"
         const val MAX_LINES = 60
+        const val MAX_WAITING = 12
+        const val IDLE_MILLIS = 15_000L
         const val BAND = 1600
         const val OVERLAP = 120
         const val MAX_WIDTH = 1600

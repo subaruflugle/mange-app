@@ -189,4 +189,6 @@ private val TranslationController.Message.text: StringResource
         TranslationController.Message.OutOfPages -> MR.strings.translate_out_of_pages
         TranslationController.Message.SignIn -> MR.strings.translate_sign_in
         TranslationController.Message.Unavailable -> MR.strings.translate_unavailable
+        TranslationController.Message.NoText -> MR.strings.translate_no_text
+        TranslationController.Message.Failed -> MR.strings.translate_failed
     }
