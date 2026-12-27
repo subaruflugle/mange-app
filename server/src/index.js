@@ -25,10 +25,17 @@ const TRANSLATE_MAX_LINES = 60; // lines accepted in one request
 const TRANSLATE_MAX_TOKENS = 2048; // room for the answer
 const TRANSLATE_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 const TRANSLATE_TIMEOUT = 25000; // a provider that has not answered by then is passed over
-// In order. Cloudflare carries the page in one request and reads its context; MyMemory is the free spare that
-// takes one line at a time. A provider that answers with another language's characters is asked again once.
-const TRANSLATE_CHAIN = ["cf", "mymemory"];
+// One adapter per translation service. Adding another is one entry here and one method on the store; the order
+// the chain asks them in lives in chain(), and a provider whose key is missing is never asked.
+const PROVIDERS = {
+	cf: (store, lines, lang, source) => store.viaCloudflare(lines, lang, source),
+	mymemory: (store, lines, lang, source) => store.viaMyMemory(lines, lang, source),
+	gtx: (store, lines, lang, source) => store.viaGtx(lines, lang, source),
+};
 const MYMEMORY_LINE_MAX = 480; // its own ceiling is 500 characters per request
+// Pages a day, by plan. The admin account has no count at all. These are the numbers to change if the plan should
+// give more or less; nothing else depends on them.
+const TRANSLATE_DAILY = { monthly: 200, yearly: 600 };
 const TRANSLATE_SYSTEM =
 	"You translate the dialogue of manga, manhwa and manhua pages. You are given the lines of one page in the page's original language, in reading order, as JSON: [{\"id\":1,\"text\":\"...\"}]. Translate every line into the target language. Keep the speaker's tone and register, keep character names and honorifics as they are, never merge two lines into one and never split one line, and add nothing of your own. Write only in the target language's own script, never mixing in the original language's characters. Answer with JSON only and no other text: [{\"id\":1,\"t\":\"...\"}] with the same ids you were given.";
 
@@ -143,7 +150,7 @@ export class ProgressStore extends DurableObject {
 	// the button, but this is where the line is drawn.
 
 	async translate(who, payload) {
-		if (!(who.isAdmin || (who.pro && who.plan === "yearly"))) throw new HttpError(403, "A yearly plan translates");
+		if (!(who.isAdmin || who.pro)) throw new HttpError(403, "A subscription translates");
 
 		const lang = clip(payload?.lang, 16);
 		const source = clip(payload?.source, 24) || "unknown";
@@ -156,29 +163,46 @@ export class ProgressStore extends DurableObject {
 			.filter((l) => l.text.length > 0);
 		if (lines.length === 0) throw new HttpError(400, "Nothing to translate");
 
+		// The admin account translates without a count; a subscription has the day's pages, and no more.
+		if (!who.isAdmin) {
+			const limit = TRANSLATE_DAILY[who.plan] || 0;
+			const used = Number(await this.s.get(dayKey(who.id))) || 0;
+			if (!limit || used >= limit) throw new HttpError(429, "No translation left today");
+		}
+
 		// One provider after another: a spent quota, a refused key or a dead host is a reason to move on, not to fail.
 		const trouble = [];
-		for (const provider of TRANSLATE_CHAIN) {
-			if (provider === "shaheen" && !this.env.SHAHEEN_KEY) continue;
+		for (const name of this.chain()) {
+			const ask = PROVIDERS[name];
+			if (!ask) continue;
 			try {
-				const done = await this.runProvider(provider, lines, lang, source);
+				const done = await ask(this, lines, lang, source);
 				if (done && done.translations.some((t) => t.t)) {
-					if (trouble.length) console.log("translate: fell back", JSON.stringify({ provider, trouble }));
-					return json({ ok: true, provider, translations: done.translations });
+					if (trouble.length) console.log("translate: fell back", JSON.stringify({ provider: name, trouble }));
+					await this.countPage(who);
+					return json({ ok: true, provider: name, translations: done.translations });
 				}
-				trouble.push(provider + ": nothing usable");
+				trouble.push(name + ": nothing usable");
 			} catch (e) {
-				trouble.push(provider + ": " + (e?.message || "failed"));
+				trouble.push(name + ": " + (e?.message || "failed"));
 			}
 		}
 		console.log("translate: no provider answered", JSON.stringify({ lang, source, lines: lines.length, trouble }));
 		throw new HttpError(503, "Translation is not available right now");
 	}
 
-	async runProvider(provider, lines, lang, source) {
-		if (provider === "cf") return this.viaCloudflare(lines, lang, source);
-		if (provider === "mymemory") return this.viaMyMemory(lines, lang, source);
-		return null;
+	// The order the page is offered to: Cloudflare first because it reads the whole page at once, then the free
+	// spares. A provider is only in the chain when the server holds what it needs.
+	chain() {
+		return ["cf", "mymemory", "gtx"];
+	}
+
+	// One page, once, for today. Kept per account so a new day starts fresh.
+	async countPage(who) {
+		if (who.isAdmin) return;
+		const key = dayKey(who.id);
+		const used = Number(await this.s.get(key)) || 0;
+		await this.s.put(key, used + 1, { expirationTtl: 2 * 24 * 60 * 60 });
 	}
 
 	// Cloudflare takes the whole page in one request, so the lines are translated with their neighbours in view.
@@ -205,21 +229,44 @@ export class ProgressStore extends DurableObject {
 		return { translations };
 	}
 
-	// MyMemory takes one short line per request and needs the source language spelled as a pair.
+	// MyMemory takes one short line per request and needs the source language spelled as a pair. The address in
+	// MYMEMORY_EMAIL is what raises its free day from five thousand characters to fifty thousand.
 	async viaMyMemory(lines, lang, source) {
 		if (!source || source === "unknown") throw new Error("no source language");
+		const email = String(this.env.MYMEMORY_EMAIL || "").trim();
 		const translations = await Promise.all(
 			lines.map(async (l) => {
 				const text = l.text.slice(0, MYMEMORY_LINE_MAX);
-				const url =
+				let url =
 					"https://api.mymemory.translated.net/get?q=" + encodeURIComponent(text) +
 					"&langpair=" + encodeURIComponent(source + "|" + lang);
+				if (email) url += "&de=" + encodeURIComponent(email);
 				const answer = await fetch(url, { signal: AbortSignal.timeout(TRANSLATE_TIMEOUT) });
 				if (!answer.ok) return { id: l.id, t: "" };
 				const j = await answer.json().catch(() => ({}));
 				const t = String(j?.responseData?.translatedText || "").trim();
 				const usable = t && !/QUERY LENGTH LIMIT|MYMEMORY WARNING/i.test(t) && !foreignScript(t, lang);
 				return { id: l.id, t: usable ? t : "" };
+			}),
+		);
+		return { translations };
+	}
+
+	// Google's own translate endpoint, the one its web page calls: no key, one line per request, and no promise
+	// that it keeps answering. It is last in the chain for that reason.
+	async viaGtx(lines, lang, source) {
+		const from = source && source !== "unknown" ? source : "auto";
+		const translations = await Promise.all(
+			lines.map(async (l) => {
+				const url =
+					"https://translate.googleapis.com/translate_a/single?client=gtx&sl=" + encodeURIComponent(from) +
+					"&tl=" + encodeURIComponent(lang) + "&dt=t&q=" + encodeURIComponent(l.text.slice(0, 1500));
+				const answer = await fetch(url, { signal: AbortSignal.timeout(TRANSLATE_TIMEOUT) });
+				if (!answer.ok) return { id: l.id, t: "" };
+				const j = await answer.json().catch(() => null);
+				const parts = Array.isArray(j?.[0]) ? j[0] : [];
+				const t = parts.map((part) => String(part?.[0] || "")).join("").trim();
+				return { id: l.id, t: t && !foreignScript(t, lang) ? t : "" };
 			}),
 		);
 		return { translations };
@@ -541,6 +588,18 @@ async function historyRecord(payload, pathWork) {
 		read: payload.read === undefined ? true : !!payload.read,
 		updated_at: Number.isFinite(at) && at > 0 ? Math.min(Math.floor(at), now) : now,
 	};
+}
+
+// A provider that answers in the order it was asked: one line per answer, and an empty line where it gave none.
+function fill(lines, answers, lang) {
+	return lines.map((l, i) => {
+		const t = String(answers[i] || "").trim();
+		return { id: l.id, t: t && !foreignScript(t, lang) ? t : "" };
+	});
+}
+
+function dayKey(uid) {
+	return "tr:" + uid + ":" + new Date().toISOString().slice(0, 10);
 }
 
 // A translation into one language that carries another language's characters is a mistranslation, not a translation.
