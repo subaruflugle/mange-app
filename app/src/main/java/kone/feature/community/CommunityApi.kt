@@ -6,6 +6,7 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.network.await
+import kone.domain.extension.model.ContentWarning
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
@@ -67,6 +68,13 @@ class CommunityApi(
     val cachedAdmin: Boolean
         get() = adminPref.get()
 
+    /** [cachedAdmin] as it changes, so what the app shows follows a sign-in or a sign-out. */
+    val adminChanges: Flow<Boolean> = adminPref.changes()
+
+    /** [warnings] with NSFW allowed for the admin account alone, whatever the settings hold. */
+    fun contentWarnings(warnings: Set<ContentWarning>): Set<ContentWarning> =
+        if (cachedAdmin) warnings + ContentWarning.NSFW else warnings - ContentWarning.NSFW
+
     val isSignedIn: Boolean
         get() = tokenPref.get().isNotEmpty()
 
@@ -96,7 +104,17 @@ class CommunityApi(
             authenticated = false,
         )
         tokenPref.set(response.getValue("token").jsonPrimitive.content)
-        usernamePref.set(response.getValue("user").jsonObject.getValue("username").jsonPrimitive.content)
+        val user = response.getValue("user").jsonObject
+        usernamePref.set(user.getValue("username").jsonPrimitive.content)
+        // The plan and the admin state come with this same answer, so nothing has to ask for them again.
+        runCatching { remember(CommunityJson.decode<Account>(user)) }
+    }
+
+    /** Keeps what the server said about the account, so the app shows the right things while offline too. */
+    private fun remember(account: Account) {
+        adminPref.set(account.isAdmin)
+        planPref.set(account.proPlan.orEmpty())
+        planUntilPref.set(account.proUntil ?: 0L)
     }
 
     fun workIdOf(title: String): String {
@@ -227,9 +245,7 @@ class CommunityApi(
 
     /** Subscription state of the signed-in account in kone. */
     suspend fun account(): Account = decode<Account>(call("GET", "/api/me").getValue("user").jsonObject).also {
-        adminPref.set(it.isAdmin)
-        planPref.set(it.proPlan.orEmpty())
-        planUntilPref.set(it.proUntil ?: 0L)
+        remember(it)
     }
 
     /** The signed-in account's own profile: how many accounts it follows and how many follow it. */

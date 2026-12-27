@@ -12,6 +12,7 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 ### Added
+- Show the sources that carry adult content to the admin account alone, and keep them out of every other account
 - Show the last chapter read and where in it on each history row, and keep the account updated as the page is turned
 - Show the account's picture, banner and bio on the account page, let the account be edited there, and give history rows imported from the account their cover
 - Open a reading position where it was left: a history entry opens its chapter at the page it stopped on, opens the work itself when its chapters have to be fetched first, and searches only when no installed source can read it

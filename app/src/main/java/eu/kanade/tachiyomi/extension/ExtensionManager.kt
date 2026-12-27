@@ -17,6 +17,7 @@ import kone.core.metro.AppCoroutineScope
 import kone.domain.extension.interactor.UpdateExtensionStores
 import kone.domain.extension.model.ExtensionStore
 import kone.domain.extension.repository.ExtensionStoreRepository
+import kone.feature.community.CommunityApi
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -56,6 +57,7 @@ class ExtensionManager(
     @AppCoroutineScope private val scope: CoroutineScope,
     private val context: Context,
     private val preferences: SourcePreferences,
+    private val communityApi: CommunityApi,
     private val trustExtension: TrustExtension,
     private val extensionStoreRepository: ExtensionStoreRepository,
     private val updateExtensionStores: UpdateExtensionStores,
@@ -103,6 +105,7 @@ class ExtensionManager(
                 trustExtension.changes(),
                 preferences.enabledContentWarnings.changes().distinctUntilChanged().drop(1).map {},
                 preferences.applyContentWarningsToInstalled.changes().distinctUntilChanged().drop(1).map {},
+                communityApi.adminChanges.distinctUntilChanged().drop(1).map {},
             )
                 .collectLatest { loadExtensions() }
         }

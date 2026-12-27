@@ -41,6 +41,7 @@ import kone.core.metro.IsDebugBuild
 import kone.data.cache.ChapterCache
 import kone.domain.extension.interactor.GetExtensionStoreCountAsFlow
 import kone.domain.extension.repository.ExtensionStoreRepository
+import kone.feature.community.CommunityApi
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.protobuf.ProtoBuf
 import nl.adaptivity.xmlutil.serialization.XML
@@ -98,6 +99,7 @@ interface AppGraph : ViewModelGraph {
 
     val trustExtension: TrustExtension
     val extensionStoreRepository: ExtensionStoreRepository
+    val communityApi: CommunityApi
 
     val sourceManager: SourceManager
     val trackerManager: TrackerManager

@@ -118,7 +118,8 @@ internal object ExtensionLoader {
         val trustExtension = context.appGraph.trustExtension
         val sourcePreferences = context.appGraph.sourcePreferences
         val stores = context.appGraph.extensionStoreRepository.getAllAsFlow().first()
-        val enabledContentWarnings = sourcePreferences.enabledContentWarnings.get() - ContentWarning.NSFW
+        val enabledContentWarnings = context.appGraph.communityApi
+            .contentWarnings(sourcePreferences.enabledContentWarnings.get())
         val applyContentWarningsToInstalled = sourcePreferences.applyContentWarningsToInstalled.get()
 
         val pkgManager = context.packageManager
@@ -203,7 +204,8 @@ internal object ExtensionLoader {
             extensionInfo = extensionPackage,
             trustExtension = context.appGraph.trustExtension,
             stores = context.appGraph.extensionStoreRepository.getAll(),
-            enabledContentWarnings = sourcePreferences.enabledContentWarnings.get() - ContentWarning.NSFW,
+            enabledContentWarnings = context.appGraph.communityApi
+                .contentWarnings(sourcePreferences.enabledContentWarnings.get()),
             applyContentWarningsToInstalled = sourcePreferences.applyContentWarningsToInstalled.get(),
         )
     }
@@ -363,7 +365,10 @@ internal object ExtensionLoader {
             return notLoaded(Extension.NotLoaded.Reason.Untrusted(signatures.last()), libVersion)
         }
 
-        if (applyContentWarningsToInstalled && contentWarning !in enabledContentWarnings) {
+        // NSFW is the admin account's alone, so it is refused even when installed extensions go unfiltered.
+        val notAllowed = (applyContentWarningsToInstalled || contentWarning == ContentWarning.NSFW) &&
+            contentWarning !in enabledContentWarnings
+        if (notAllowed) {
             logcat(LogPriority.WARN) { "Extension $pkgName with $contentWarning not allowed" }
             return notLoaded(Extension.NotLoaded.Reason.Filtered, libVersion)
         }
