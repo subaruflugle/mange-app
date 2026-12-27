@@ -23,6 +23,8 @@ import java.io.File
 @RunWith(AndroidJUnit4::class)
 class PagePainterDeviceTest {
 
+    // One line per block, and no line twice on a page: a repeated sentence would read as two bubbles merged,
+    // which is exactly what these pictures are meant to show is not happening.
     private val arabic = listOf(
         "إزاي جيت كل الطريق ده لوحدك؟",
         "مكانش قدامي حل تاني، الكوبري كان اتقطع.",
@@ -30,6 +32,20 @@ class PagePainterDeviceTest {
         "شكراً ليك، مش هنسى ده.",
         "استنى، فيه حاجة مش طبيعية.",
         "مش وقته دلوقتي، لازم نمشي.",
+        "قولتلي إنك مش هترجع تاني.",
+        "كل حاجة اتغيرت من يومها.",
+        "مين قالك إني نسيت؟",
+        "أنا بس كنت مستني إشارة منك.",
+        "خلاص، مفيش داعي نتكلم تاني.",
+        "لازم نلحق القطر قبل ما يسيب.",
+        "هو ده اللي كان مخبيه عني؟",
+        "مقدرتش أقولك الحقيقة وقتها.",
+        "وأنا كنت فاكره إنك عارف.",
+        "تعالى نقعد شوية بعيد عن الناس.",
+        "الجو هنا أهدى من بره بكتير.",
+        "لسه فاضل وقت قبل ما يفتحوا.",
+        "مش هسيبك تروح لوحدك تاني.",
+        "خلينا نتفق إن ده آخر مرة.",
     )
 
     @Test
