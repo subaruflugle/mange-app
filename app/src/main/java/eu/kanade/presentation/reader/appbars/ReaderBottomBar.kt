@@ -1,13 +1,19 @@
 package eu.kanade.presentation.reader.appbars
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.painterResource
+import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import kone.icons.custommaterialsymbols.CustomMaterialSymbols
@@ -18,6 +24,7 @@ import kone.icons.materialsymbols.rounded.Settings
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ReaderBottomBar(
     readingMode: ReadingMode,
@@ -26,6 +33,10 @@ fun ReaderBottomBar(
     onClickOrientation: () -> Unit,
     cropEnabled: Boolean,
     onClickCropBorder: () -> Unit,
+    translateVisible: Boolean,
+    translateOn: Boolean,
+    onClickTranslate: () -> Unit,
+    onLongClickTranslate: () -> Unit,
     onClickSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -54,6 +65,19 @@ fun ReaderBottomBar(
                 imageVector = if (cropEnabled) MaterialSymbols.Rounded.Crop else CustomMaterialSymbols.Rounded.CropOff,
                 contentDescription = stringResource(MR.strings.pref_crop_borders),
             )
+        }
+
+        if (translateVisible) {
+            IconButton(
+                onClick = onClickTranslate,
+                modifier = Modifier.combinedClickable(onClick = onClickTranslate, onLongClick = onLongClickTranslate),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_translate),
+                    contentDescription = stringResource(MR.strings.translate),
+                    tint = if (translateOn) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+                )
+            }
         }
 
         IconButton(onClick = onClickSettings) {

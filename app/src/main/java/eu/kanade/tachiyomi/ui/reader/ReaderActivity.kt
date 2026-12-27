@@ -318,6 +318,8 @@ class ReaderActivity : BaseActivity() {
                 }
 
                 ReaderTranslateOverlay(
+                    showLanguages = showTranslateLanguages,
+                    onDismissLanguages = { showTranslateLanguages = false },
                     visible = translateButton && (communityApi.cachedAdmin || communityApi.cachedPlan.isNotEmpty()),
                     on = translateOn,
                     progress = translateProgress,
@@ -740,9 +742,17 @@ class ReaderActivity : BaseActivity() {
         }
     }
 
+    private var showTranslateLanguages by mutableStateOf(false)
+
     @Composable
     fun AppBars(state: ReaderViewModel.State) {
         val isHttpSource = state.source is HttpSource
+        val translateController = remember { applicationContext.appGraph.translationController }
+        val translatePrefs = remember { applicationContext.appGraph.translatePrefs }
+        val communityApi = remember { applicationContext.appGraph.communityApi }
+        val translateButton by translatePrefs.button.collectAsState()
+        val translateOn by translateController.mode.collectAsState()
+        val translateScope = rememberCoroutineScope()
         val readingMode = ReadingMode.fromPreference(viewModel.getMangaReadingMode())
 
         val cropBorderPaged by readerPreferences.cropBorders.collectAsState()
@@ -797,6 +807,26 @@ class ReaderActivity : BaseActivity() {
             onPageIndexChangeFinished = {
                 isScrollingThroughPages = false
             },
+            translateVisible = translateButton && (communityApi.cachedAdmin || communityApi.cachedPlan.isNotEmpty()),
+            translateOn = translateOn,
+            onClickTranslate = {
+                val page = state.currentChapter?.pages?.getOrNull(state.currentPage - 1)
+                if (!translateOn) {
+                    translateController.turnOn()
+                    if (page != null) {
+                        translateScope.launch {
+                            translateController.fileFor(page.chapter.chapter.id, page.index) {
+                                page.stream?.invoke()
+                            }
+                            redrawPage(page)
+                        }
+                    }
+                } else {
+                    translateController.turnOff()
+                    if (page != null) redrawPage(page)
+                }
+            },
+            onLongClickTranslate = { showTranslateLanguages = true },
 
             showAutoScrollControls = autoScroll,
             onAutoScrollFaster = { changeAutoScrollInterval(-1) },

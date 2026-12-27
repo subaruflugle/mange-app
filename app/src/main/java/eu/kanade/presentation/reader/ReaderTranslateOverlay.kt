@@ -12,10 +12,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
@@ -24,16 +22,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.icerock.moko.resources.StringResource
-import eu.kanade.tachiyomi.R
 import kone.feature.translate.TranslationController
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
@@ -63,6 +57,8 @@ private val languages = listOf(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ReaderTranslateOverlay(
+    showLanguages: Boolean,
+    onDismissLanguages: () -> Unit,
     visible: Boolean,
     on: Boolean,
     progress: TranslationController.Progress?,
@@ -76,36 +72,7 @@ fun ReaderTranslateOverlay(
 ) {
     if (!visible) return
 
-    var picking by remember { mutableStateOf(false) }
-
     Box(modifier = modifier.fillMaxSize()) {
-        Surface(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(start = 16.dp, bottom = 56.dp)
-                .size(56.dp)
-                .combinedClickable(onClick = onToggle, onLongClick = { picking = true }),
-            shape = CircleShape,
-            color = if (on) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.surface.copy(
-                    alpha = 0.94f,
-                )
-            },
-            contentColor = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
-            tonalElevation = 3.dp,
-            shadowElevation = 6.dp,
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_translate),
-                    contentDescription = stringResource(MR.strings.translate),
-                    modifier = Modifier.size(26.dp),
-                )
-            }
-        }
-
         if (on && progress != null) {
             Surface(
                 modifier = Modifier.align(Alignment.Center).width(264.dp),
@@ -171,9 +138,9 @@ fun ReaderTranslateOverlay(
         }
     }
 
-    if (picking) {
+    if (showLanguages) {
         ModalBottomSheet(
-            onDismissRequest = { picking = false },
+            onDismissRequest = onDismissLanguages,
             sheetState = rememberModalBottomSheetState(),
         ) {
             Column(modifier = Modifier.padding(bottom = 16.dp)) {
@@ -195,7 +162,7 @@ fun ReaderTranslateOverlay(
                             .combinedClickable(
                                 onClick = {
                                     onLanguage(code)
-                                    picking = false
+                                    onDismissLanguages()
                                 },
                                 onLongClick = {},
                             )
@@ -205,7 +172,7 @@ fun ReaderTranslateOverlay(
                     ) {
                         RadioButton(selected = code == language, onClick = {
                             onLanguage(code)
-                            picking = false
+                            onDismissLanguages()
                         })
                         Text(text = name, style = MaterialTheme.typography.bodyLarge)
                     }
