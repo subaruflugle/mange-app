@@ -52,7 +52,12 @@ internal object PagePainter {
             val room = inside(page, box) ?: if (enclosed(page, box)) box else continue
             val background = dominantOf(surround(page, box))
             val patch = patchOf(page, box)
+            // The old words go, and nothing of the bubble's own border goes with them: the fill is kept inside the
+            // room, so no grey edge is left lying across the art.
+            canvas.save()
+            canvas.clipRect(room)
             canvas.drawBitmap(patch, box.left.toFloat(), box.top.toFloat(), soft)
+            canvas.restore()
             patch.recycle()
             if (draw(canvas, text, room, background, box.height(), rightToLeft, typeface)) painted++
         }
