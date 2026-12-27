@@ -25,7 +25,7 @@ const TRANSLATE_MAX_LINES = 60; // lines accepted in one request
 const TRANSLATE_GAP_LINES = 10; // lines a provider left out that are asked for again, one by one
 const TRANSLATE_MAX_TOKENS = 4096; // room for the answer
 const TRANSLATE_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
-const TRANSLATE_TIMEOUT = 25000; // a provider that has not answered by then is passed over
+const TRANSLATE_TIMEOUT = 15000; // a provider that has not answered by then is passed over
 // One adapter per translation service. Adding another is one entry here and one method on the store; the order
 // the chain asks them in lives in chain(), and a provider whose key is missing is never asked.
 const PROVIDERS = {
@@ -40,7 +40,7 @@ const MYMEMORY_LINE_MAX = 480; // its own ceiling is 500 characters per request
 // shows as well, so the app and the server say the same thing.
 const TRANSLATE_CHAPTERS = 5;
 const TRANSLATE_SYSTEM =
-	"You translate the dialogue of manga, manhwa and manhua pages. You are given the lines of one page in the page's original language, in reading order, as JSON: [{\"id\":1,\"text\":\"...\"}]. Translate every line into the target language the way a published manga reads: natural, short sentences that fit in a speech bubble, never word for word, no dialect and no explanation. Keep character names, place names and honorifics as they are, written in the target language's script. Never merge two lines into one and never split one line, and add nothing of your own. If a line is too broken to read, answer with an empty string for that id instead of guessing. Write only in the target language's own script, never mixing in the original language's characters. Answer with JSON only and no other text: [{\"id\":1,\"t\":\"...\"}] with the same ids you were given.";
+	"You translate all the text of manga, manhwa and manhua pages: speech, thoughts, narration boxes, captions, signs, notes and sound effects. You are given the lines of one page in the page's original language, in reading order, as JSON: [{\"id\":1,\"text\":\"...\"}]. Translate every line into the target language the way a published manga reads: natural, short sentences that fit the space the original text had, never word for word, no dialect and no explanation. A sound effect is written as the sound it makes in the target language, in a word or two; a sign or a caption is translated like any other line. Keep character names, place names and honorifics as they are, written in the target language's script. Never merge two lines into one and never split one line, and add nothing of your own. A line that starts or stops in the middle of a sentence is still translated as far as it goes, and the lines are read together, so use the lines around it to understand it. Answer with an empty string for an id only when the line is not words at all, such as stray marks. Write only in the target language's own script, never mixing in the original language's characters. Answer with JSON only and no other text: [{\"id\":1,\"t\":\"...\"}] with the same ids you were given.";
 
 export default {
 	async fetch(request, env) {
@@ -214,15 +214,18 @@ export class ProgressStore extends DurableObject {
 		const ask = PROVIDERS[name];
 		if (!ask) return translations;
 		const filled = new Map();
-		for (const line of empty.slice(0, TRANSLATE_GAP_LINES)) {
-			try {
-				const one = await ask(this, [line], lang, source);
-				const said = one?.translations?.find((t) => t.id === line.id);
-				if (said && said.t) filled.set(line.id, said.t);
-			} catch (e) {
-				console.log("translate: gap still empty", JSON.stringify({ id: line.id, why: e?.message || "failed" }));
-			}
-		}
+		// Together, not one after another: the lines are independent, so the page waits for the slowest one only.
+		await Promise.all(
+			empty.slice(0, TRANSLATE_GAP_LINES).map(async (line) => {
+				try {
+					const one = await ask(this, [line], lang, source);
+					const said = one?.translations?.find((t) => t.id === line.id);
+					if (said && said.t) filled.set(line.id, said.t);
+				} catch (e) {
+					console.log("translate: gap still empty", JSON.stringify({ id: line.id, why: e?.message || "failed" }));
+				}
+			}),
+		);
 		return translations.map((t) => ({ id: t.id, t: t.t || filled.get(t.id) || "" }));
 	}
 
