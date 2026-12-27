@@ -219,6 +219,11 @@ class TranslationController(
                     }
                 }
                 if (blocks.isEmpty()) {
+                    // Nothing found with the chapter's script or with latin: read it with every model there is.
+                    blocks = readAll(page, PageScript.entries.toList())
+                    Log.d(TAG, "page $index: read with every script, blocks=${blocks.size}")
+                }
+                if (blocks.isEmpty()) {
                     Log.w(TAG, "page $index: no text was found on the page")
                     return@withContext null
                 }

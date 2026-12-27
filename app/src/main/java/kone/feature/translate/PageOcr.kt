@@ -50,7 +50,9 @@ internal object PageOcr {
                 if (body.isEmpty()) return@mapNotNull null
                 val boxes = block.lines.mapNotNull { it.boundingBox }
                 val box = boxes.reduceOrNull { a, b -> Rect(a).apply { union(b) } } ?: return@mapNotNull null
-                PageBlock(id++, body, box)
+                val heights = boxes.map { it.height() }.sorted()
+                val letter = if (heights.isEmpty()) 0 else heights[heights.size / 2]
+                PageBlock(id++, body, box, letter)
             }
         } finally {
             recognizer.close()
@@ -72,7 +74,7 @@ internal object PageOcr {
                     val kept = found[at]
                     val box = Rect(kept.box).apply { union(block.box) }
                     val text = if (block.text.length > kept.text.length) block.text else kept.text
-                    found[at] = PageBlock(kept.id, text, box)
+                    found[at] = PageBlock(kept.id, text, box, maxOf(kept.lineHeight, block.lineHeight))
                 }
             }
         }

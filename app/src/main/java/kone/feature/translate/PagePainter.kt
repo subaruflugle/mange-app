@@ -51,7 +51,7 @@ internal object PagePainter {
             val patch = patchOf(page, box)
             canvas.drawBitmap(patch, box.left.toFloat(), box.top.toFloat(), soft)
             patch.recycle()
-            if (draw(canvas, text, box, background, rightToLeft, typeface)) painted++
+            if (draw(canvas, text, box, background, block.lineHeight, rightToLeft, typeface)) painted++
         }
         return painted
     }
@@ -140,6 +140,7 @@ internal object PagePainter {
         text: String,
         box: Rect,
         background: Int,
+        lineHeight: Int,
         rightToLeft: Boolean,
         typeface: Typeface?,
     ): Boolean {
@@ -151,7 +152,11 @@ internal object PagePainter {
         if (width < 10 || height < 10) return false
         val direction = if (rightToLeft) TextDirectionHeuristics.RTL else TextDirectionHeuristics.FIRSTSTRONG_LTR
 
-        var size = min(height.toFloat(), MAX_SIZE)
+        // Start at the size the page wrote these words in, so the translation takes the same room they did.
+        var size = when {
+            lineHeight > 0 -> min(lineHeight * 1.1f, MAX_SIZE)
+            else -> min(height.toFloat(), MAX_SIZE)
+        }
         var ready: StaticLayout? = null
         while (size >= MIN_SIZE) {
             paint.textSize = size
@@ -163,6 +168,7 @@ internal object PagePainter {
             size -= 1f
         }
         val layout = ready ?: run {
+            // Nothing fits at a readable size: take the smallest one and cut, rather than write outside the box.
             paint.textSize = MIN_SIZE
             layoutOf(text, paint, width, direction, maxLines(height, paint), ellipsize = true)
         }
@@ -206,7 +212,7 @@ internal object PagePainter {
             .build()
 
     private const val PADDING = 5
-    private const val MIN_SIZE = 6f
+    private const val MIN_SIZE = 4f
     private const val MAX_SIZE = 48f
     private const val FEATHER = 1.6f
 }
