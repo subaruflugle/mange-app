@@ -1,7 +1,6 @@
 package kone.feature.translate
 
 import android.graphics.Bitmap
-import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -39,9 +38,6 @@ internal object PagePainter {
         typeface: Typeface? = null,
     ): Int {
         val canvas = Canvas(page)
-        val soft = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            maskFilter = BlurMaskFilter(FEATHER, BlurMaskFilter.Blur.NORMAL)
-        }
         var painted = 0
         for (block in blocks) {
             val text = lines[block.id]?.trim()?.takeIf { it.isNotEmpty() } ?: continue
@@ -51,14 +47,12 @@ internal object PagePainter {
             // not inside anything is the reader's noise, and nothing is written for it.
             val room = inside(page, box) ?: if (enclosed(page, box)) box else continue
             val background = dominantOf(surround(page, box))
-            val patch = patchOf(page, box)
-            // The old words go, and nothing of the bubble's own border goes with them: the fill is kept inside the
-            // room, so no grey edge is left lying across the art.
+            // The old words go under a flat fill of the bubble's own colour, kept inside the room: a blurred copy
+            // of the block leaves the words it covered showing through as a grey smear.
             canvas.save()
             canvas.clipRect(room)
-            canvas.drawBitmap(patch, box.left.toFloat(), box.top.toFloat(), soft)
+            canvas.drawRect(box, fill(background))
             canvas.restore()
-            patch.recycle()
             if (draw(canvas, text, room, background, box.height(), rightToLeft, typeface)) painted++
         }
         return painted
@@ -85,31 +79,13 @@ internal object PagePainter {
      * The block's own colours, row by row: each line of the patch runs from the colour just left of the block to
      * the colour just right of it. A flat bubble comes out flat, a shaded drawing keeps its shading.
      */
-    private fun patchOf(page: Bitmap, box: Rect): Bitmap {
-        val width = box.width()
-        val height = box.height()
-        val pixels = IntArray(width * height)
-        val leftX = (box.left - 2).coerceIn(0, page.width - 1)
-        val rightX = (box.right + 1).coerceIn(0, page.width - 1)
-        val span = (width - 1).coerceAtLeast(1)
-        for (row in 0 until height) {
-            val y = (box.top + row).coerceIn(0, page.height - 1)
-            val left = page.getPixel(leftX, y)
-            val right = page.getPixel(rightX, y)
-            for (column in 0 until width) {
-                val share = column.toFloat() / span
-                val red = (Color.red(left) + (Color.red(right) - Color.red(left)) * share).toInt()
-                val green = (Color.green(left) + (Color.green(right) - Color.green(left)) * share).toInt()
-                val blue = (Color.blue(left) + (Color.blue(right) - Color.blue(left)) * share).toInt()
-                pixels[row * width + column] = Color.rgb(red, green, blue)
-            }
-        }
-        return Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
-            setPixels(pixels, 0, width, 0, 0, width, height)
-        }
-    }
 
     /** The colours just outside the box, which are what the box has to be filled with. */
+    private fun fill(colour: Int): Paint = Paint().apply {
+        color = colour
+        style = Paint.Style.FILL
+    }
+
     // The room a block may write in: the block's own rect, grown outwards while the edge it grows into is empty
     // paper. It stops at the bubble's border, at a bar inside the bubble, and at the drawing, so a slanted bubble's
     // box no longer decides where the words go. Null when the growth never meets an edge, which is what a line of
@@ -301,7 +277,6 @@ internal object PagePainter {
     private const val MIN_BOX = 14
     private const val MIN_SIZE = 3.5f
     private const val MAX_SIZE = 48f
-    private const val FEATHER = 1.6f
 
     // What counts as empty paper, and what counts as a drawn line.
     private const val LIGHT = 205
