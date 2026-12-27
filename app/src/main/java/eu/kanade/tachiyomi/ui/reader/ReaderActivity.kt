@@ -322,6 +322,12 @@ class ReaderActivity : BaseActivity() {
                     if (stream != null) {
                         translateController.request(chapter.chapter.id, page.index) { stream() }
                     }
+                    // The next pages are started too, so they are already translated by the time they are reached.
+                    for (ahead in 1..TRANSLATE_AHEAD) {
+                        val next = chapter.pages?.getOrNull(state.currentPage - 1 + ahead) ?: break
+                        val nextStream = next.stream ?: continue
+                        translateController.request(chapter.chapter.id, next.index) { nextStream() }
+                    }
                 }
 
                 // A page whose translation lands while it is the one on screen is drawn again, translated.
@@ -1172,3 +1178,6 @@ private fun viewerColorFilter(grayscale: Boolean, invertedColors: Boolean): Colo
 }
 
 private const val NANOS_PER_SECOND = 1_000_000_000f
+
+/** How many pages after the one on screen are translated ahead of the reader. */
+private const val TRANSLATE_AHEAD = 3

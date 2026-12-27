@@ -13,7 +13,10 @@ import kone.core.metro.AppCoroutineScope
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -25,6 +28,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.io.InputStream
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.abs
 import kotlin.math.min
 
@@ -61,6 +65,10 @@ class TranslationController(
     val done: SharedFlow<Int> = _done.asSharedFlow()
 
     private val waiting = LinkedHashMap<Int, () -> InputStream?>()
+
+    /** Pages a worker has taken, and pages that finished: a page asked for again meanwhile is not built twice. */
+    private val inFlight = HashSet<Int>()
+    private val built = HashSet<Int>()
     private val scripts = mutableMapOf<Long, PageScript>()
     private val guard = Any()
     private val tick = Channel<Unit>(Channel.CONFLATED)
@@ -82,6 +90,11 @@ class TranslationController(
         if (prefs.language.get() == code) return
         prefs.language.set(code)
         stop()
+        synchronized(guard) {
+            inFlight.clear()
+            built.clear()
+            finished = 0
+        }
         cacheDir().deleteRecursively()
     }
 
@@ -108,6 +121,8 @@ class TranslationController(
             stop()
             synchronized(guard) {
                 waiting.clear()
+                inFlight.clear()
+                built.clear()
                 finished = 0
             }
         }
@@ -122,7 +137,7 @@ class TranslationController(
         if (chapter != chapterId) showing(chapter, index)
         if (cached(keyOf(chapter, index)) != null) return
         synchronized(guard) {
-            if (waiting.size < MAX_WAITING) waiting.putIfAbsent(index, stream)
+            if (index !in inFlight && waiting.size < MAX_WAITING) waiting.putIfAbsent(index, stream)
         }
         start()
         tick.trySend(Unit)
@@ -172,16 +187,27 @@ class TranslationController(
                 }
                 continue
             }
-            val stream = synchronized(guard) { waiting.remove(next) } ?: continue
-            val file = runCatching { build(next, stream, keyOf(chapterId, next)) }
-                .onFailure {
-                    Log.e(TAG, "page $next could not be translated", it)
-                    _message.value = Message.Failed
-                }
-                .getOrNull()
+            val stream = synchronized(guard) {
+                waiting.remove(next)?.also { inFlight.add(next) }
+            } ?: continue
+            val file = try {
+                runCatching { build(next, stream, keyOf(chapterId, next)) }
+                    .onFailure {
+                        if (it is CancellationException) throw it
+                        Log.e(TAG, "page $next could not be translated", it)
+                        _message.value = Message.Failed
+                    }
+                    .getOrNull()
+            } finally {
+                synchronized(guard) { inFlight.remove(next) }
+            }
             if (file != null) {
-                val done = synchronized(guard) { ++finished }
-                _progress.value = Progress(done, total)
+                val done = synchronized(guard) {
+                    built.add(next)
+                    finished = built.size
+                    finished
+                }
+                _progress.value = Progress(done, maxOf(total, done))
                 _done.emit(next)
             }
         }
@@ -227,6 +253,8 @@ class TranslationController(
                     Log.w(TAG, "page $index: no text was found on the page")
                     return@withContext null
                 }
+                // The reader splits one bubble into several pieces: they are translated and written as one.
+                blocks = BubbleMerge.merge(blocks, script)
                 val lines = translate(script, blocks)
                 Log.d(
                     TAG,
@@ -248,9 +276,17 @@ class TranslationController(
 
     private suspend fun translate(script: PageScript, blocks: List<PageBlock>): Map<Int, String> {
         val out = HashMap<Int, String>(blocks.size)
-        for (chunk in blocks.chunked(MAX_LINES)) {
-            val asked = chunk.map { it.copy(text = sentenceOf(it.text, script)) }
-            when (val answer = api.translate(chapterId, language, script, asked)) {
+        val chapter = chapterId
+        val target = language
+        // The chunks of a page are independent, so they are asked together and the page waits for the slowest.
+        val answers = coroutineScope {
+            blocks.chunked(MAX_LINES).map { chunk ->
+                val asked = chunk.map { it.copy(text = sentenceOf(it.text, script)) }
+                async { api.translate(chapter, target, script, asked) }
+            }.awaitAll()
+        }
+        for (answer in answers) {
+            when (answer) {
                 is TranslationApi.Outcome.Done -> {
                     Log.d(TAG, "provider=${answer.provider} lines=${answer.lines.size}")
                     out.putAll(answer.lines)
@@ -278,14 +314,15 @@ class TranslationController(
         }
         // A line the model left out is asked for on its own, so no bubble keeps its original words.
         val missing = blocks.filter { it.id !in out }
-        for (gap in missing.chunked(GAP_LINES)) {
-            val alone = gap.map { it.copy(text = sentenceOf(it.text, script)) }
-            val again = api.translate(chapterId, language, script, alone)
+        val retries = coroutineScope {
+            missing.chunked(GAP_LINES).map { gap ->
+                val alone = gap.map { it.copy(text = sentenceOf(it.text, script)) }
+                async { alone.size to api.translate(chapter, target, script, alone) }
+            }.awaitAll()
+        }
+        for ((asked, again) in retries) {
             if (again is TranslationApi.Outcome.Done) out.putAll(again.lines)
-            Log.d(
-                TAG,
-                "asked again for ${alone.size} lines, got ${(again as? TranslationApi.Outcome.Done)?.lines?.size ?: 0}",
-            )
+            Log.d(TAG, "asked again for $asked lines, got ${(again as? TranslationApi.Outcome.Done)?.lines?.size ?: 0}")
         }
         return out
     }

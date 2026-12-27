@@ -113,7 +113,9 @@ internal object PagePainter {
             points.add(page.getPixel(rightOf, y))
             y += step
         }
-        return points.filter { luma(it) > 60 }.toIntArray()
+        val light = points.filter { luma(it) > 60 }
+        // A dark caption box has nothing light around it: its own dark colour is then what the box is filled with.
+        return (if (light.size * 4 >= points.size) light else points).toIntArray()
     }
 
     /** The colour most of the surround is: a bubble's white, not the mix of it and the drawing behind it. */
@@ -204,7 +206,7 @@ internal object PagePainter {
             .setAlignment(Layout.Alignment.ALIGN_CENTER)
             .setIncludePad(false)
             .setTextDirection(direction)
-            .setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE)
+            .setBreakStrategy(Layout.BREAK_STRATEGY_BALANCED)
             .setMaxLines(maxLines)
             .setEllipsize(if (ellipsize) TextUtils.TruncateAt.END else null)
             .build()

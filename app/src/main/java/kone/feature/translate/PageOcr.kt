@@ -31,8 +31,13 @@ internal object PageOcr {
         val small = shrink(page, DETECT_WIDTH)
         var best = PageScript.LATIN
         var bestScore = -1
-        for (script in PageScript.entries) {
-            val score = runCatching { read(small, script).sumOf { it.text.length } }.getOrDefault(0)
+        // The four models read the same small copy side by side, so the first page of a chapter waits for one.
+        val scores = coroutineScope {
+            PageScript.entries.map { script ->
+                async { script to runCatching { read(small, script).sumOf { it.text.length } }.getOrDefault(0) }
+            }.awaitAll()
+        }
+        for ((script, score) in scores) {
             if (score > bestScore) {
                 bestScore = score
                 best = script
@@ -74,7 +79,7 @@ internal object PageOcr {
             for (block in blocks) {
                 val at = found.indexOfFirst { overlaps(it.box, block.box) }
                 if (at < 0) {
-                    found.add(PageBlock(found.size, block.text, Rect(block.box)))
+                    found.add(PageBlock(found.size, block.text, Rect(block.box), block.lineHeight))
                 } else {
                     val kept = found[at]
                     val box = Rect(kept.box).apply { union(block.box) }
