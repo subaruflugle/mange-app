@@ -26,6 +26,7 @@ const TRANSLATE_GAP_LINES = 10; // lines a provider left out that are asked for 
 const TRANSLATE_MAX_TOKENS = 4096; // room for the answer
 const TRANSLATE_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 const TRANSLATE_TIMEOUT = 15000; // a provider that has not answered by then is passed over
+const TRANSLATE_GAP_BUDGET = 20000; // after this long, a line still empty is not offered to another provider
 // One adapter per translation service. Adding another is one entry here and one method on the store; the order
 // the chain asks them in lives in chain(), and a provider whose key is missing is never asked.
 const PROVIDERS = {
@@ -211,18 +212,30 @@ export class ProgressStore extends DurableObject {
 	async fillGaps(translations, lines, lang, source, name) {
 		const empty = translations.filter((t) => !t.t);
 		if (!empty.length) return translations;
-		const ask = PROVIDERS[name];
-		if (!ask) return translations;
+		if (!PROVIDERS[name]) return translations;
 		const filled = new Map();
+		// The provider that answered the page goes first, then the others in the chain: a line it refused twice is
+		// not left in its original words while another provider could still translate it.
+		const order = [name, ...this.chain().filter((other) => other !== name)];
+		// A page is not held for long over one stubborn line: no new provider is tried after this.
+		const until = Date.now() + TRANSLATE_GAP_BUDGET;
 		// Together, not one after another: the lines are independent, so the page waits for the slowest one only.
 		await Promise.all(
 			empty.slice(0, TRANSLATE_GAP_LINES).map(async (line) => {
-				try {
-					const one = await ask(this, [line], lang, source);
-					const said = one?.translations?.find((t) => t.id === line.id);
-					if (said && said.t) filled.set(line.id, said.t);
-				} catch (e) {
-					console.log("translate: gap still empty", JSON.stringify({ id: line.id, why: e?.message || "failed" }));
+				for (const provider of order) {
+					const ask = PROVIDERS[provider];
+					if (!ask) continue;
+					if (provider !== name && Date.now() > until) return;
+					try {
+						const one = await ask(this, [line], lang, source);
+						const said = one?.translations?.find((t) => t.id === line.id);
+						if (said && said.t) {
+							filled.set(line.id, said.t);
+							return;
+						}
+					} catch (e) {
+						console.log("translate: gap still empty", JSON.stringify({ id: line.id, provider, why: e?.message || "failed" }));
+					}
 				}
 			}),
 		);
