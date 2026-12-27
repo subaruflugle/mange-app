@@ -24,6 +24,11 @@ const MIGRATE_PAGES = 40; // history pages taken from the accounts server in the
 const TRANSLATE_MAX_LINES = 60; // lines accepted in one request
 const TRANSLATE_MAX_TOKENS = 2048; // room for the answer
 const TRANSLATE_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+const TRANSLATE_TIMEOUT = 25000; // a provider that has not answered by then is passed over
+// In order. Cloudflare carries the page in one request and reads its context; MyMemory is the free spare that
+// takes one line at a time. A provider that answers with another language's characters is asked again once.
+const TRANSLATE_CHAIN = ["cf", "mymemory"];
+const MYMEMORY_LINE_MAX = 480; // its own ceiling is 500 characters per request
 const TRANSLATE_SYSTEM =
 	"You translate the dialogue of manga, manhwa and manhua pages. You are given the lines of one page in the page's original language, in reading order, as JSON: [{\"id\":1,\"text\":\"...\"}]. Translate every line into the target language. Keep the speaker's tone and register, keep character names and honorifics as they are, never merge two lines into one and never split one line, and add nothing of your own. Write only in the target language's own script, never mixing in the original language's characters. Answer with JSON only and no other text: [{\"id\":1,\"t\":\"...\"}] with the same ids you were given.";
 
@@ -151,11 +156,73 @@ export class ProgressStore extends DurableObject {
 			.filter((l) => l.text.length > 0);
 		if (lines.length === 0) throw new HttpError(400, "Nothing to translate");
 
+		// One provider after another: a spent quota, a refused key or a dead host is a reason to move on, not to fail.
+		const trouble = [];
+		for (const provider of TRANSLATE_CHAIN) {
+			if (provider === "shaheen" && !this.env.SHAHEEN_KEY) continue;
+			try {
+				const done = await this.runProvider(provider, lines, lang, source);
+				if (done && done.translations.some((t) => t.t)) {
+					if (trouble.length) console.log("translate: fell back", JSON.stringify({ provider, trouble }));
+					return json({ ok: true, provider, translations: done.translations });
+				}
+				trouble.push(provider + ": nothing usable");
+			} catch (e) {
+				trouble.push(provider + ": " + (e?.message || "failed"));
+			}
+		}
+		console.log("translate: no provider answered", JSON.stringify({ lang, source, lines: lines.length, trouble }));
+		throw new HttpError(503, "Translation is not available right now");
+	}
+
+	async runProvider(provider, lines, lang, source) {
+		if (provider === "cf") return this.viaCloudflare(lines, lang, source);
+		if (provider === "mymemory") return this.viaMyMemory(lines, lang, source);
+		return null;
+	}
+
+	// Cloudflare takes the whole page in one request, so the lines are translated with their neighbours in view.
+	async viaCloudflare(lines, lang, source) {
 		const answer = await this.ask(
 			TRANSLATE_SYSTEM,
 			"source language: " + source + "\ntarget language: " + lang + "\n" + JSON.stringify(lines),
 		);
-		return json({ ok: true, translations: readTranslations(answer, lines) });
+		let translations = readTranslations(answer, lines);
+		const bad = translations.filter((t) => t.t && foreignScript(t.t, lang));
+		if (bad.length) {
+			// The model sometimes leaves a word of the original language inside the answer. One more go, those lines only.
+			const retry = await this.ask(
+				TRANSLATE_SYSTEM + " Write the answer again in the target language only.",
+				"source language: " + source + "\ntarget language: " + lang + "\n" +
+					JSON.stringify(lines.filter((l) => bad.some((b) => b.id === l.id))),
+			);
+			const fixed = new Map(readTranslations(retry, lines).map((t) => [t.id, t.t]));
+			translations = translations.map((t) => {
+				const again = fixed.get(t.id) || "";
+				return again && !foreignScript(again, lang) ? { id: t.id, t: again } : t;
+			});
+		}
+		return { translations };
+	}
+
+	// MyMemory takes one short line per request and needs the source language spelled as a pair.
+	async viaMyMemory(lines, lang, source) {
+		if (!source || source === "unknown") throw new Error("no source language");
+		const translations = await Promise.all(
+			lines.map(async (l) => {
+				const text = l.text.slice(0, MYMEMORY_LINE_MAX);
+				const url =
+					"https://api.mymemory.translated.net/get?q=" + encodeURIComponent(text) +
+					"&langpair=" + encodeURIComponent(source + "|" + lang);
+				const answer = await fetch(url, { signal: AbortSignal.timeout(TRANSLATE_TIMEOUT) });
+				if (!answer.ok) return { id: l.id, t: "" };
+				const j = await answer.json().catch(() => ({}));
+				const t = String(j?.responseData?.translatedText || "").trim();
+				const usable = t && !/QUERY LENGTH LIMIT|MYMEMORY WARNING/i.test(t) && !foreignScript(t, lang);
+				return { id: l.id, t: usable ? t : "" };
+			}),
+		);
+		return { translations };
 	}
 
 	// One round to the model, with the answer as text: the prompt is the system message and the page is the question.
@@ -474,6 +541,12 @@ async function historyRecord(payload, pathWork) {
 		read: payload.read === undefined ? true : !!payload.read,
 		updated_at: Number.isFinite(at) && at > 0 ? Math.min(Math.floor(at), now) : now,
 	};
+}
+
+// A translation into one language that carries another language's characters is a mistranslation, not a translation.
+function foreignScript(text, lang) {
+	if (/^(ja|ko|zh|zh-CN|zh-TW)$/.test(lang)) return false;
+	return /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\u1100-\u11ff]/.test(text);
 }
 
 // The model is asked for JSON and usually gives it, but a stray fence or a word before it must not lose the page.
