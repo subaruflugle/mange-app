@@ -105,12 +105,10 @@ internal object PagePainter {
     }
 
     /** The colours just outside the box, which are what the box has to be filled with. */
-    /**
-     * The inside of the bubble a block sits in: from the block's middle, out in four directions until the artwork
-     * stops the walk. A slanted bubble's box reaches past its own border, and a bar inside it is not white, so the
-     * words are written in the part that really is empty. Null when the middle is not empty (words on dark art) or
-     * when the walk finds no edge at all, which is what a line of noise on a blank page looks like.
-     */
+    // The inside of the bubble a block sits in: from the block's middle, out in four directions until the artwork
+    // stops the walk. A slanted bubble's box reaches past its own border, and a bar inside it is not white, so the
+    // words are written in the part that really is empty. Null when the middle is not empty (words on dark art) or
+    // when the walk finds no edge at all, which is what a line of noise on a blank page looks like.
     private fun inside(page: Bitmap, box: Rect): Rect? {
         val middleX = (box.left + box.right) / 2
         val middleY = (box.top + box.bottom) / 2
@@ -130,7 +128,7 @@ internal object PagePainter {
         return found
     }
 
-    /** True when something dark surrounds the block, so it is a bubble and not a line the reader invented. */
+    // True when something dark surrounds the block, so it is a bubble and not a line the reader invented.
     private fun enclosed(page: Bitmap, box: Rect): Boolean {
         val step = max(1, box.width() / 24)
         for (depth in intArrayOf(4, 10, 18, 28)) {
@@ -284,7 +282,7 @@ internal object PagePainter {
     private const val MAX_SIZE = 48f
     private const val FEATHER = 1.6f
 
-    /** What counts as empty paper, and what counts as a drawn line. */
+    // What counts as empty paper, and what counts as a drawn line.
     private const val LIGHT = 110
     private const val DARK = 90
 }
