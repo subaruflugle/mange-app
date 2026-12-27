@@ -48,13 +48,13 @@ internal object PagePainter {
             val box = tight(block.box, page)
             if (box.width() < 4 || box.height() < 4) continue
             // The words may use the room the bubble has under the original line rather than be cut short.
-            val room = minOf(page.height - box.top, (box.height * GROW).toInt()).coerceAtLeast(box.height)
+            val room = minOf(page.height - box.top, (box.height() * GROW).toInt()).coerceAtLeast(box.height())
             val used = Rect(box.left, box.top, box.right, box.top + room)
             val background = dominantOf(surround(page, used))
             val patch = patchOf(page, used)
             canvas.drawBitmap(patch, used.left.toFloat(), used.top.toFloat(), soft)
             patch.recycle()
-            if (draw(canvas, text, used, box.height, background, rightToLeft, typeface)) painted++
+            if (draw(canvas, text, used, box.height(), background, rightToLeft, typeface)) painted++
         }
         return painted
     }
