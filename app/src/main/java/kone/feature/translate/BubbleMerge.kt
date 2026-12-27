@@ -51,6 +51,9 @@ internal object BubbleMerge {
             if (ratio < MIN_RATIO || ratio > MAX_RATIO) return false
         }
         val reach = (letter * REACH).toInt()
+        // A column of separate bubbles can line up as neatly as the pieces of one: the pair only joins while the
+        // whole thing is still about as tall as one bubble.
+        if (max(a.box.bottom, b.box.bottom) - min(a.box.top, b.box.top) > letter * MAX_STACK) return false
         val widthShared = shared(a.box.left, a.box.right, b.box.left, b.box.right)
         val stacked = verticalGap(a.box, b.box) <= reach && widthShared >= OVERLAP
         if (stacked) return true
@@ -93,10 +96,13 @@ internal object BubbleMerge {
     }
 
     /** Pieces closer than this many letter heights are one bubble. */
-    private const val REACH = 0.9f
+    private const val REACH = 2.0f
 
     /** How much of the narrower piece has to lie under the other for them to be stacked. */
-    private const val OVERLAP = 0.4f
+    private const val OVERLAP = 0.5f
+
+    /** Pieces of one bubble can sit a couple of line heights apart on ragged art, but a column of bubbles runs on. */
+    private const val MAX_STACK = 12f
 
     /** Letters of very different sizes are different things: a sound effect is not part of the dialogue. */
     private const val MIN_RATIO = 0.6f

@@ -47,11 +47,14 @@ internal object PagePainter {
             val text = lines[block.id]?.trim()?.takeIf { it.isNotEmpty() } ?: continue
             val box = tight(block.box, page)
             if (box.width() < 4 || box.height() < 4) continue
+            // The room the words may use: the bubble itself when the artwork shows where it ends. A block that is
+            // not inside anything is the reader's noise, and nothing is written for it.
+            val room = inside(page, box) ?: if (enclosed(page, box)) box else continue
             val background = dominantOf(surround(page, box))
             val patch = patchOf(page, box)
             canvas.drawBitmap(patch, box.left.toFloat(), box.top.toFloat(), soft)
             patch.recycle()
-            if (draw(canvas, text, box, background, block.lineHeight, rightToLeft, typeface)) painted++
+            if (draw(canvas, text, room, background, box.height(), rightToLeft, typeface)) painted++
         }
         return painted
     }
@@ -102,6 +105,60 @@ internal object PagePainter {
     }
 
     /** The colours just outside the box, which are what the box has to be filled with. */
+    /**
+     * The inside of the bubble a block sits in: from the block's middle, out in four directions until the artwork
+     * stops the walk. A slanted bubble's box reaches past its own border, and a bar inside it is not white, so the
+     * words are written in the part that really is empty. Null when the middle is not empty (words on dark art) or
+     * when the walk finds no edge at all, which is what a line of noise on a blank page looks like.
+     */
+    private fun inside(page: Bitmap, box: Rect): Rect? {
+        val middleX = (box.left + box.right) / 2
+        val middleY = (box.top + box.bottom) / 2
+        if (!empty(page, middleX, middleY)) return null
+        val reach = max(box.width(), box.height())
+        var left = middleX
+        while (left > 0 && middleX - left < reach && empty(page, left - 1, middleY)) left--
+        var right = middleX
+        while (right < page.width - 1 && right - middleX < reach && empty(page, right + 1, middleY)) right++
+        var top = middleY
+        while (top > 0 && middleY - top < reach && empty(page, middleX, top - 1)) top--
+        var bottom = middleY
+        while (bottom < page.height - 1 && bottom - middleY < reach && empty(page, middleX, bottom + 1)) bottom++
+        val found = Rect(left, top, right, bottom)
+        if (found.width() < box.width() || found.height() < box.height()) return null
+        if (found.width() >= page.width - 2 || found.height() >= page.height - 2) return null
+        return found
+    }
+
+    /** True when something dark surrounds the block, so it is a bubble and not a line the reader invented. */
+    private fun enclosed(page: Bitmap, box: Rect): Boolean {
+        val step = max(1, box.width() / 24)
+        for (depth in intArrayOf(4, 10, 18, 28)) {
+            var x = box.left - depth
+            while (x < box.right + depth) {
+                for (y in intArrayOf(box.top - depth, box.bottom + depth)) {
+                    if (dark(page, x, y)) return true
+                }
+                x += step
+            }
+            var y = box.top - depth
+            while (y < box.bottom + depth) {
+                for (x2 in intArrayOf(box.left - depth, box.right + depth)) {
+                    if (dark(page, x2, y)) return true
+                }
+                y += step
+            }
+        }
+        return false
+    }
+
+    private fun empty(page: Bitmap, x: Int, y: Int): Boolean = luma(at(page, x, y)) > LIGHT
+
+    private fun dark(page: Bitmap, x: Int, y: Int): Boolean = luma(at(page, x, y)) < DARK
+
+    private fun at(page: Bitmap, x: Int, y: Int): Int =
+        page.getPixel(x.coerceIn(0, page.width - 1), y.coerceIn(0, page.height - 1))
+
     private fun surround(page: Bitmap, box: Rect): IntArray {
         val step = max(1, box.width() / 40)
         val points = ArrayList<Int>(256)
@@ -226,4 +283,8 @@ internal object PagePainter {
     private const val MIN_SIZE = 3.5f
     private const val MAX_SIZE = 48f
     private const val FEATHER = 1.6f
+
+    /** What counts as empty paper, and what counts as a drawn line. */
+    private const val LIGHT = 110
+    private const val DARK = 90
 }
