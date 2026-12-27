@@ -100,7 +100,11 @@ internal object PagePainter {
             points.add(at(page, room.right - 1, y))
             y += step
         }
-        return dominantOf(points.toIntArray())
+        // The ring touches the bubble's own border, which is darker than the paper: the light pixels are what the
+        // words are written on, so a white bubble fills white and not with the grey of its edge.
+        val all = points.toIntArray()
+        val paper = all.filter { luma(it) > 200 }
+        return if (paper.size * 2 >= all.size) dominantOf(paper.toIntArray()) else dominantOf(all)
     }
 
     private fun fill(colour: Int): Paint = Paint().apply {
