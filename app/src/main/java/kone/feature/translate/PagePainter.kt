@@ -46,7 +46,9 @@ internal object PagePainter {
             // The room the words may use: the bubble itself when the artwork shows where it ends. A block that is
             // not inside anything is the reader's noise, and nothing is written for it.
             val room = inside(page, box) ?: if (enclosed(page, box)) box else continue
-            val background = dominantOf(surround(page, box))
+            // The bubble's own colour, read inside the room the words are given: a white bubble stays white and a
+            // dark one stays dark, so the fill never shows as a plate behind the words.
+            val background = dominantIn(page, room)
             // The old words go under a flat fill of the bubble's own colour, kept inside the room: a blurred copy
             // of the block leaves the words it covered showing through as a grey smear.
             canvas.save()
@@ -76,6 +78,23 @@ internal object PagePainter {
     }
 
     // The colours just outside the box, which are what the box has to be filled with.
+    // The colour most of the room is, sampled on a grid so a page-sized room stays cheap to read.
+    private fun dominantIn(page: Bitmap, room: Rect): Int {
+        val stepX = max(1, room.width() / 24)
+        val stepY = max(1, room.height() / 24)
+        val points = ArrayList<Int>(1024)
+        var y = room.top + 1
+        while (y < room.bottom) {
+            var x = room.left + 1
+            while (x < room.right) {
+                points.add(at(page, x, y))
+                x += stepX
+            }
+            y += stepY
+        }
+        return dominantOf(points.toIntArray())
+    }
+
     private fun fill(colour: Int): Paint = Paint().apply {
         color = colour
         style = Paint.Style.FILL
