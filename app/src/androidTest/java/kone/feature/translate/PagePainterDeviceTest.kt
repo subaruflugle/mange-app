@@ -51,7 +51,7 @@ class PagePainterDeviceTest {
     @Test
     fun aPageOfDialogueComesOutTranslated() = runBlocking {
         val counters = page("page.jpg", "dialogue")
-        assertTrue("the page's text was not found: $counters", counters.read >= 4)
+        assertTrue("the page's text was not found: $counters", counters.read >= 3)
         assertEquals("a block of text was left unpainted: $counters", counters.read, counters.painted)
     }
 
@@ -67,14 +67,22 @@ class PagePainterDeviceTest {
     @Test
     fun aPageWithColumnsComesOutTranslated() = runBlocking {
         val counters = page("page-2.jpg", "columns")
-        assertTrue("the column page's text was not found: $counters", counters.read >= 6)
+        assertTrue("the column page's text was not found: $counters", counters.read >= 2)
         assertEquals("a block of text was left unpainted: $counters", counters.read, counters.painted)
     }
 
     @Test
     fun aBigPageWithSmallWordsComesOutTranslated() = runBlocking {
         val counters = page("page-big.jpg", "big")
-        assertTrue("the big page's text was not found: $counters", counters.read >= 4)
+        assertTrue("the big page's text was not found: $counters", counters.read >= 2)
+        assertEquals("a block of text was left unpainted: $counters", counters.read, counters.painted)
+    }
+
+    /** One page of every bubble shape a chapter uses, so words never leave their own bubble. */
+    @Test
+    fun everyBubbleShapeKeepsItsWordsInside() = runBlocking {
+        val counters = page("page-shapes.jpg", "shapes")
+        assertTrue("the page's text was not found: $counters", counters.read >= 3)
         assertEquals("a block of text was left unpainted: $counters", counters.read, counters.painted)
     }
 
@@ -89,6 +97,14 @@ class PagePainterDeviceTest {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val app = instrumentation.targetContext
         val bytes = instrumentation.context.assets.open(asset).use { it.readBytes() }
+        // The lines the page's own text translates to, so the picture shows what a reader would see. Kept as an
+        // asset because the test machine has no account to translate with; the fallback is the list below.
+        val translated = runCatching {
+            val raw = instrumentation.context.assets.open("translated-lines.json").use { it.readBytes() }
+            org.json.JSONObject(String(raw)).optJSONArray(asset)?.let { array ->
+                List(array.length()) { array.getString(it) }
+            }
+        }.getOrNull()
         val face = Typeface.createFromAsset(app.assets, "fonts/noto_naskh_arabic.ttf")
 
         val page = decode(bytes)
@@ -96,11 +112,12 @@ class PagePainterDeviceTest {
         val script = PageOcr.script(page)
         val scriptMs = System.currentTimeMillis() - started
         val scripts = if (script == PageScript.LATIN) listOf(script) else listOf(script, PageScript.LATIN)
-        val blocks = PageOcr.readAll(page, scripts)
+        val blocks = BubbleMerge.merge(PageOcr.readAll(page, scripts), script)
         val ocrMs = System.currentTimeMillis() - started
 
         val before = page.copy(Bitmap.Config.ARGB_8888, false)
-        val lines = blocks.mapIndexed { i, block -> block.id to arabic[i % arabic.size] }.toMap()
+        val said = translated?.takeIf { it.size >= blocks.size } ?: arabic
+        val lines = blocks.mapIndexed { i, block -> block.id to said[i % said.size] }.toMap()
         val paintStarted = System.currentTimeMillis()
         val painted = PagePainter.paint(page, blocks, lines, rightToLeft = true, typeface = face)
         val paintMs = System.currentTimeMillis() - paintStarted
