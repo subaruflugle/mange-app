@@ -46,7 +46,7 @@ internal object PagePainter {
             val surround = surround(page, box)
             if (surround.isEmpty()) continue
             fill.shader = null
-            fill.color = medianOf(surround)
+            fill.color = dominantOf(surround)
             canvas.drawRect(box.left.toFloat(), box.top.toFloat(), box.right.toFloat(), box.bottom.toFloat(), fill)
             if (spread(surround) > 48) {
                 fill.shader = LinearGradient(
@@ -98,13 +98,15 @@ internal object PagePainter {
         return points.filter { luma(it) > 60 }.toIntArray()
     }
 
-    private fun medianOf(colours: IntArray): Int {
+    /** The colour most of the surround is: a bubble's white, not the mix of it and the drawing behind it. */
+    private fun dominantOf(colours: IntArray): Int {
         if (colours.isEmpty()) return Color.WHITE
-        val reds = colours.map { Color.red(it) }.sorted()
-        val greens = colours.map { Color.green(it) }.sorted()
-        val blues = colours.map { Color.blue(it) }.sorted()
-        val middle = colours.size / 2
-        return Color.rgb(reds[middle], greens[middle], blues[middle])
+        val counts = HashMap<Int, Int>(64)
+        for (colour in colours) {
+            val key = Color.rgb(Color.red(colour) / 8 * 8, Color.green(colour) / 8 * 8, Color.blue(colour) / 8 * 8)
+            counts[key] = (counts[key] ?: 0) + 1
+        }
+        return counts.maxByOrNull { it.value }?.key ?: Color.WHITE
     }
 
     /** How far apart the colours around the box are: a flat surround needs one colour, a drawing needs more. */
@@ -148,7 +150,6 @@ internal object PagePainter {
     ) {
         val paint = TextPaint(Paint.ANTI_ALIAS_FLAG)
         paint.color = if (luma(background) > 140) Color.BLACK else Color.WHITE
-        paint.textAlign = Paint.Align.CENTER
         if (typeface != null) paint.typeface = typeface
         val width = box.width() - PADDING * 2
         val height = box.height() - PADDING * 2
