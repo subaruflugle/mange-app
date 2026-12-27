@@ -200,13 +200,26 @@ class TranslationController(
     private suspend fun build(index: Int, stream: () -> InputStream?, key: String): File? =
         withContext(Dispatchers.IO) {
             val bytes = runCatching { stream()?.use { it.readBytes() } }.getOrNull() ?: return@withContext null
-            val page = decode(bytes) ?: return@withContext null
+            var page = decode(bytes, shrink = true) ?: return@withContext null
             try {
                 val script = scripts[chapterId] ?: PageOcr.script(page).also { scripts[chapterId] = it }
-                val blocks = readAll(page, script)
-                Log.d(TAG, "page $index: script=$script blocks=${blocks.size} size=${page.width}x${page.height}")
+                var blocks = readAll(page, script)
+                Log.d(
+                    TAG,
+                    "page $index: script=$script blocks=${blocks.size} size=${page.width}x${page.height}",
+                )
                 if (blocks.isEmpty()) {
-                    _message.value = Message.NoText
+                    // Small words are lost when a big page is read at a smaller size: read it at its own size.
+                    val full = decode(bytes, shrink = false)
+                    if (full != null) {
+                        page.recycle()
+                        page = full
+                        blocks = readAll(page, script)
+                        Log.d(TAG, "page $index: read again at ${page.width}x${page.height}, blocks=${blocks.size}")
+                    }
+                }
+                if (blocks.isEmpty()) {
+                    Log.w(TAG, "page $index: no text was found on the page")
                     return@withContext null
                 }
                 val lines = translate(script, blocks)
@@ -301,13 +314,16 @@ class TranslationController(
         return found
     }
 
-    private fun decode(bytes: ByteArray): Bitmap? {
+    private fun decode(bytes: ByteArray, shrink: Boolean): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
         var sample = 1
-        while (bounds.outWidth / sample > MAX_WIDTH ||
-            (bounds.outWidth.toLong() / sample) * (bounds.outHeight.toLong() / sample) > MAX_PIXELS
+        while (shrink &&
+            (
+                bounds.outWidth / sample > MAX_WIDTH ||
+                    (bounds.outWidth.toLong() / sample) * (bounds.outHeight.toLong() / sample) > MAX_PIXELS
+                )
         ) {
             sample *= 2
         }
@@ -353,7 +369,7 @@ class TranslationController(
         const val IDLE_MILLIS = 15_000L
         const val BAND = 1600
         const val OVERLAP = 120
-        const val MAX_WIDTH = 1600
-        const val MAX_PIXELS = 8_000_000L
+        const val MAX_WIDTH = 2400
+        const val MAX_PIXELS = 12_000_000L
     }
 }

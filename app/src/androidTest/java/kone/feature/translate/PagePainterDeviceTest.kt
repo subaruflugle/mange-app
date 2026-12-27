@@ -40,6 +40,13 @@ class PagePainterDeviceTest {
     }
 
     @Test
+    fun aBigPageWithSmallWordsComesOutTranslated() = runBlocking {
+        val counters = page("page-big.jpg", "big")
+        assertTrue("the big page's text was not found: $counters", counters.read >= 4)
+        assertEquals("a block of text was left unpainted: $counters", counters.read, counters.painted)
+    }
+
+    @Test
     fun aCoverWithATitleComesOutTranslated() = runBlocking {
         val counters = page("page-cover.jpg", "cover")
         assertTrue("the cover's text was not found: $counters", counters.read >= 2)
@@ -77,8 +84,18 @@ class PagePainterDeviceTest {
         counters
     }
 
+    /** The page as the reader reads it: the same size the app settles on, and a bitmap it can paint on. */
     private fun decode(bytes: ByteArray): Bitmap {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        var sample = 1
+        while (bounds.outWidth / sample > 2400 ||
+            (bounds.outWidth.toLong() / sample) * (bounds.outHeight.toLong() / sample) > 12_000_000L
+        ) {
+            sample *= 2
+        }
         val options = BitmapFactory.Options().apply {
+            inSampleSize = sample
             inPreferredConfig = Bitmap.Config.ARGB_8888
             inMutable = true
         }
