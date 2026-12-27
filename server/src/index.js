@@ -35,9 +35,9 @@ const PROVIDERS = {
 	gtx: (store, lines, lang, source) => store.viaGtx(lines, lang, source),
 };
 const MYMEMORY_LINE_MAX = 480; // its own ceiling is 500 characters per request
-// Pages a day, by plan. The admin account has no count at all. These are the numbers to change if the plan should
-// give more or less; nothing else depends on them.
-const TRANSLATE_DAILY = { monthly: 200, yearly: 600 };
+// Chapters a day, for every paid plan. The admin account has no count at all. This is the number the plans screen
+// shows as well, so the app and the server say the same thing.
+const TRANSLATE_CHAPTERS = 5;
 const TRANSLATE_SYSTEM =
 	"You translate the dialogue of manga, manhwa and manhua pages. You are given the lines of one page in the page's original language, in reading order, as JSON: [{\"id\":1,\"text\":\"...\"}]. Translate every line into the target language. Keep the speaker's tone and register, keep character names and honorifics as they are, never merge two lines into one and never split one line, and add nothing of your own. Write only in the target language's own script, never mixing in the original language's characters. Answer with JSON only and no other text: [{\"id\":1,\"t\":\"...\"}] with the same ids you were given.";
 
@@ -165,11 +165,14 @@ export class ProgressStore extends DurableObject {
 			.filter((l) => l.text.length > 0);
 		if (lines.length === 0) throw new HttpError(400, "Nothing to translate");
 
-		// The admin account translates without a count; a subscription has the day's pages, and no more.
+		// The admin account translates without a count; a subscription has five chapters a day, and no more. A
+		// chapter is counted once however many of its pages are translated.
+		const chapter = clip(payload?.chapter, 64) || "";
 		if (!who.isAdmin) {
-			const limit = TRANSLATE_DAILY[who.plan] || 0;
-			const used = Number(await this.s.get(dayKey(who.id))) || 0;
-			if (!limit || used >= limit) throw new HttpError(429, "No translation left today");
+			const seen = await this.chaptersToday(who.id);
+			if (chapter && !seen.includes(chapter) && seen.length >= TRANSLATE_CHAPTERS) {
+				throw new HttpError(429, "No translation left today");
+			}
 		}
 
 		// One provider after another: a spent quota, a refused key or a dead host is a reason to move on, not to fail.
@@ -181,7 +184,7 @@ export class ProgressStore extends DurableObject {
 				const done = await ask(this, lines, lang, source);
 				if (done && done.translations.some((t) => t.t)) {
 					if (trouble.length) console.log("translate: fell back", JSON.stringify({ provider: name, trouble }));
-					await this.countPage(who);
+					await this.countChapter(who, chapter);
 					return json({ ok: true, provider: name, translations: done.translations });
 				}
 				trouble.push(name + ": nothing usable");
@@ -199,12 +202,18 @@ export class ProgressStore extends DurableObject {
 		return ["cf", "gemini", "groq", "mymemory", "gtx"];
 	}
 
-	// One page, once, for today. Kept per account so a new day starts fresh.
-	async countPage(who) {
-		if (who.isAdmin) return;
+	// The chapters translated today, kept per account so a new day starts fresh.
+	async chaptersToday(uid) {
+		const seen = await this.s.get(dayKey(uid));
+		return Array.isArray(seen) ? seen : [];
+	}
+
+	async countChapter(who, chapter) {
+		if (who.isAdmin || !chapter) return;
 		const key = dayKey(who.id);
-		const used = Number(await this.s.get(key)) || 0;
-		await this.s.put(key, used + 1, { expirationTtl: 2 * 24 * 60 * 60 });
+		const seen = await this.chaptersToday(who.id);
+		if (seen.includes(chapter)) return;
+		await this.s.put(key, [...seen, chapter].slice(-40), { expirationTtl: 2 * 24 * 60 * 60 });
 	}
 
 	// Cloudflare takes the whole page in one request, so the lines are translated with their neighbours in view.

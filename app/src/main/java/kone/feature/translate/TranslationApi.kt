@@ -39,12 +39,13 @@ class TranslationApi(
     private val tokenPref = preferenceStore.getString(Preference.privateKey("community_token"), "")
     private val parser = Json { ignoreUnknownKeys = true }
 
-    suspend fun translate(language: String, script: PageScript, blocks: List<PageBlock>): Outcome {
+    suspend fun translate(chapterId: Long, language: String, script: PageScript, blocks: List<PageBlock>): Outcome {
         if (blocks.isEmpty()) return Outcome.Done(emptyMap())
         return withContext(Dispatchers.IO) {
             val body = buildJsonObject {
                 put("lang", language)
                 put("source", script.language)
+                put("chapter", chapterId.toString())
                 putJsonArray("blocks") {
                     blocks.forEach { block ->
                         addJsonObject {

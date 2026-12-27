@@ -115,7 +115,7 @@ class TranslationController(
                     val script = scripts[chapterId] ?: PageOcr.script(page).also { scripts[chapterId] = it }
                     val blocks = readAll(page, script)
                     if (blocks.isEmpty()) return@withContext null
-                    val lines = translate(script, blocks)
+                    val lines = translate(chapterId, script, blocks)
                     if (lines.isEmpty()) return@withContext null
                     PagePainter.paint(page, blocks, lines)
                     save(page, key)
@@ -127,11 +127,11 @@ class TranslationController(
             }
         }
 
-    private suspend fun translate(script: PageScript, blocks: List<PageBlock>): Map<Int, String> {
+    private suspend fun translate(chapterId: Long, script: PageScript, blocks: List<PageBlock>): Map<Int, String> {
         val out = HashMap<Int, String>(blocks.size)
         for (chunk in blocks.chunked(MAX_LINES)) {
             val asked = chunk.map { it.copy(text = sentenceOf(it.text, script)) }
-            when (val answer = api.translate(language, script, asked)) {
+            when (val answer = api.translate(chapterId, language, script, asked)) {
                 is TranslationApi.Outcome.Done -> out.putAll(answer.lines)
                 TranslationApi.Outcome.SubscribersOnly -> {
                     _message.value = Message.SubscribersOnly
