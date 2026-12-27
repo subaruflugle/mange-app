@@ -168,29 +168,6 @@ internal object PagePainter {
     private fun at(page: Bitmap, x: Int, y: Int): Int =
         page.getPixel(x.coerceIn(0, page.width - 1), y.coerceIn(0, page.height - 1))
 
-    private fun surround(page: Bitmap, box: Rect): IntArray {
-        val step = max(1, box.width() / 40)
-        val points = ArrayList<Int>(256)
-        val above = (box.top - 3).coerceAtLeast(0)
-        val below = (box.bottom + 2).coerceAtMost(page.height - 1)
-        val leftOf = (box.left - 3).coerceAtLeast(0)
-        val rightOf = (box.right + 2).coerceAtMost(page.width - 1)
-        var x = box.left
-        while (x < box.right) {
-            points.add(page.getPixel(x, above))
-            points.add(page.getPixel(x, below))
-            x += step
-        }
-        var y = box.top
-        while (y < box.bottom) {
-            points.add(page.getPixel(leftOf, y))
-            points.add(page.getPixel(rightOf, y))
-            y += step
-        }
-        val light = points.filter { luma(it) > 60 }
-        // A dark caption box has nothing light around it: its own dark colour is then what the box is filled with.
-        return (if (light.size * 4 >= points.size) light else points).toIntArray()
-    }
 
     /** The colour most of the surround is: a bubble's white, not the mix of it and the drawing behind it. */
     private fun dominantOf(colours: IntArray): Int {
