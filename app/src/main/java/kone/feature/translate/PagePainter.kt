@@ -49,7 +49,7 @@ internal object PagePainter {
             if (box.width() < 4 || box.height() < 4) continue
             // The room the words may use: the bubble itself when the artwork shows where it ends. A block that is
             // not inside anything is the reader's noise, and nothing is written for it.
-            val room = inside(page, box) ?: if (enclosed(page, box)) box else continue
+            val room = inside(page, box) ?: box
             val background = dominantOf(surround(page, box))
             val patch = patchOf(page, box)
             canvas.drawBitmap(patch, box.left.toFloat(), box.top.toFloat(), soft)
@@ -126,28 +126,6 @@ internal object PagePainter {
         if (found.width() < box.width() || found.height() < box.height()) return null
         if (found.width() >= page.width - 2 || found.height() >= page.height - 2) return null
         return found
-    }
-
-    // True when something dark surrounds the block, so it is a bubble and not a line the reader invented.
-    private fun enclosed(page: Bitmap, box: Rect): Boolean {
-        val step = max(1, box.width() / 24)
-        for (depth in intArrayOf(4, 10, 18, 28)) {
-            var x = box.left - depth
-            while (x < box.right + depth) {
-                for (y in intArrayOf(box.top - depth, box.bottom + depth)) {
-                    if (dark(page, x, y)) return true
-                }
-                x += step
-            }
-            var y = box.top - depth
-            while (y < box.bottom + depth) {
-                for (x2 in intArrayOf(box.left - depth, box.right + depth)) {
-                    if (dark(page, x2, y)) return true
-                }
-                y += step
-            }
-        }
-        return false
     }
 
     private fun empty(page: Bitmap, x: Int, y: Int): Boolean = luma(at(page, x, y)) > LIGHT
