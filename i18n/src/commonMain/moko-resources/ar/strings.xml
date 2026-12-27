@@ -1054,6 +1054,6 @@
     <string name="translate_out_of_pages">خلصت صفحات الترجمة بتاعت النهاردة</string>
     <string name="translate_sign_in">سجّل دخول الأول عشان تستخدم الترجمة</string>
     <string name="translate_unavailable">الترجمة مش متاحة دلوقتي، جرّب تاني بعد شوية</string>
-    <string name="pref_translate_button">زرار الترجمة في القارئ</string>
-    <string name="pref_translate_button_summary">يظهر زرار عائم يترجم الصفحة ويكتب الترجمة مكان الكلام الأصلي. لأصحاب الاشتراك بس</string>
+    <string name="pref_translate_button">الترجمة</string>
+    <string name="pref_translate_button_summary">يظهر زرار الترجمة في شريط القارئ، بيترجم الصفحة ويكتب الترجمة مكان الكلام الأصلي</string>
 </resources>
