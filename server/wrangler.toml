@@ -22,3 +22,8 @@ new_sqlite_classes = ["ProgressStore"]
 # may ask for it, so no key ever leaves the server.
 [ai]
 binding = "AI"
+
+# The worker's own log lines are kept, so a page that did not translate can be asked why.
+[observability]
+enabled = true
+head_sampling_rate = 1

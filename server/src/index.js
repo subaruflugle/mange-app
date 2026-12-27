@@ -23,10 +23,13 @@ const MIGRATE_PAGES = 40; // history pages taken from the accounts server in the
 // translation: the lines of one page, sent to the account's own Workers AI
 const TRANSLATE_MAX_LINES = 60; // lines accepted in one request
 const TRANSLATE_GAP_LINES = 10; // lines a provider left out that are asked for again, one by one
+const TRANSLATE_GAP_BUDGET = 20000; // after this long, a line still empty is not offered to another provider
 const TRANSLATE_MAX_TOKENS = 4096; // room for the answer
 const TRANSLATE_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
-const TRANSLATE_TIMEOUT = 15000; // a provider that has not answered by then is passed over
-const TRANSLATE_GAP_BUDGET = 20000; // after this long, a line still empty is not offered to another provider
+const TRANSLATE_MODEL_AGAIN = "@cf/mistralai/mistral-small-3.1-24b-instruct";
+const QUIET_MILLIS = 60000; // how long a service that is out of quota is left alone
+let GEMINI_QUIET_UNTIL = 0;
+const TRANSLATE_TIMEOUT = 25000; // a provider that has not answered by then is passed over
 // One adapter per translation service. Adding another is one entry here and one method on the store; the order
 // the chain asks them in lives in chain(), and a provider whose key is missing is never asked.
 const PROVIDERS = {
@@ -41,7 +44,7 @@ const MYMEMORY_LINE_MAX = 480; // its own ceiling is 500 characters per request
 // shows as well, so the app and the server say the same thing.
 const TRANSLATE_CHAPTERS = 5;
 const TRANSLATE_SYSTEM =
-	"You translate all the text of manga, manhwa and manhua pages: speech, thoughts, narration boxes, captions, signs, notes and sound effects. You are given the lines of one page in the page's original language, in reading order, as JSON: [{\"id\":1,\"text\":\"...\"}]. Translate every line into the target language the way a published manga reads: natural, short sentences that fit the space the original text had, never word for word, no dialect and no explanation. A sound effect is written as the sound it makes in the target language, in a word or two; a sign or a caption is translated like any other line. Keep character names, place names and honorifics as they are, written in the target language's script. Never merge two lines into one and never split one line, and add nothing of your own. A line that starts or stops in the middle of a sentence is still translated as far as it goes, and the lines are read together, so use the lines around it to understand it. Answer with an empty string for an id only when the line is not words at all, such as stray marks. Write only in the target language's own script, never mixing in the original language's characters. Answer with JSON only and no other text: [{\"id\":1,\"t\":\"...\"}] with the same ids you were given.";
+	"You translate the dialogue of manga, manhwa and manhua pages. You are given the lines of one page in the page's original language, in reading order, as JSON: [{\"id\":1,\"text\":\"...\"}]. Translate every line into the target language the way a published manga reads: natural, short sentences that fit in a speech bubble, never word for word, no dialect and no explanation. Keep character names, place names and honorifics as they are, written in the target language's script. Never merge two lines into one and never split one line, and add nothing of your own. If a line is too broken to read, answer with an empty string for that id instead of guessing. Write only in the target language's own script, never mixing in the original language's characters. Answer with JSON only and no other text: [{\"id\":1,\"t\":\"...\"}] with the same ids you were given.";
 
 export default {
 	async fetch(request, env) {
@@ -154,17 +157,24 @@ export class ProgressStore extends DurableObject {
 	// the button, but this is where the line is drawn.
 
 	async translate(who, payload) {
-		if (!(who.isAdmin || who.pro)) throw new HttpError(403, "A subscription translates");
+		if (!(who.isAdmin || who.pro)) {
+			console.log("translate: refused", JSON.stringify({ plan: who.plan, admin: who.isAdmin }));
+			throw new HttpError(403, "A subscription translates");
+		}
 
 		const lang = clip(payload?.lang, 16);
 		const source = clip(payload?.source, 24) || "unknown";
 		const blocks = Array.isArray(payload?.blocks) ? payload.blocks : [];
-		if (!lang || blocks.length === 0) throw new HttpError(400, "Nothing to translate");
+		if (!lang || blocks.length === 0) {
+			console.log("translate: nothing to translate", JSON.stringify({ lang, blocks: blocks.length }));
+			throw new HttpError(400, "Nothing to translate");
+		}
 		if (blocks.length > TRANSLATE_MAX_LINES) throw new HttpError(413, "Too many lines");
 
 		const lines = blocks
 			.map((b, i) => ({ id: Number(b?.id) || i + 1, text: String(b?.text ?? "").trim().slice(0, 600) }))
 			.filter((l) => l.text.length > 0);
+		console.log("translate: asked", JSON.stringify({ lang, source, blocks: blocks.length, lines: lines.length }));
 		if (lines.length === 0) throw new HttpError(400, "Nothing to translate");
 
 		// The admin account translates without a count; a subscription has five chapters a day, and no more. A
@@ -173,6 +183,7 @@ export class ProgressStore extends DurableObject {
 		if (!who.isAdmin) {
 			const seen = await this.chaptersToday(who.id);
 			if (chapter && !seen.includes(chapter) && seen.length >= TRANSLATE_CHAPTERS) {
+				console.log("translate: out of chapters", JSON.stringify({ seen: seen.length, chapter }));
 				throw new HttpError(429, "No translation left today");
 			}
 		}
@@ -212,16 +223,16 @@ export class ProgressStore extends DurableObject {
 	async fillGaps(translations, lines, lang, source, name) {
 		const empty = translations.filter((t) => !t.t);
 		if (!empty.length) return translations;
-		if (!PROVIDERS[name]) return translations;
 		const filled = new Map();
-		// The provider that answered the page goes first, then the others in the chain: a line it refused twice is
-		// not left in its original words while another provider could still translate it.
+		const asked = new Map(lines.map((line) => [line.id, line]));
+		// The provider that answered the page goes first, then the others in the chain: a line it refused twice
+		// is not left in its original words while another provider could still translate it.
 		const order = [name, ...this.chain().filter((other) => other !== name)];
 		// A page is not held for long over one stubborn line: no new provider is tried after this.
 		const until = Date.now() + TRANSLATE_GAP_BUDGET;
-		// Together, not one after another: the lines are independent, so the page waits for the slowest one only.
 		await Promise.all(
-			empty.slice(0, TRANSLATE_GAP_LINES).map(async (line) => {
+			empty.slice(0, TRANSLATE_GAP_LINES).map(async (row) => {
+				const line = asked.get(row.id) || { id: row.id, text: "" };
 				for (const provider of order) {
 					const ask = PROVIDERS[provider];
 					if (!ask) continue;
@@ -234,7 +245,10 @@ export class ProgressStore extends DurableObject {
 							return;
 						}
 					} catch (e) {
-						console.log("translate: gap still empty", JSON.stringify({ id: line.id, provider, why: e?.message || "failed" }));
+						console.log(
+							"translate: gap still empty",
+							JSON.stringify({ id: line.id, provider, why: e?.message || "failed" }),
+						);
 					}
 				}
 			}),
@@ -258,11 +272,15 @@ export class ProgressStore extends DurableObject {
 
 	// Cloudflare takes the whole page in one request, so the lines are translated with their neighbours in view.
 	async viaCloudflare(lines, lang, source) {
-		const answer = await this.ask(
-			TRANSLATE_SYSTEM,
-			"source language: " + source + "\ntarget language: " + lang + "\n" + JSON.stringify(lines),
-		);
+		const question = "source language: " + source + "\ntarget language: " + lang + "\n" + JSON.stringify(lines);
+		let answer = await this.ask(TRANSLATE_SYSTEM, question);
 		let translations = readTranslations(answer, lines);
+		if (!translations.some((t) => t.t)) {
+			// The model answered something that was not the JSON it was asked for. The other model on the same
+			// account is asked before the page is offered to a different service.
+			answer = await this.askOther(TRANSLATE_SYSTEM, question);
+			translations = readTranslations(answer, lines);
+		}
 		const bad = translations.filter((t) => t.t && foreignScript(t.t, lang));
 		if (bad.length) {
 			// The model sometimes leaves a word of the original language inside the answer. One more go, those lines only.
@@ -285,6 +303,7 @@ export class ProgressStore extends DurableObject {
 	async viaGemini(lines, lang, source) {
 		const key = String(this.env.GEMINI_KEY || "").trim();
 		if (!key) throw new Error("no key");
+		if (Date.now() < GEMINI_QUIET_UNTIL) throw new Error("out of quota a moment ago");
 		const model = String(this.env.GEMINI_MODEL || "gemini-3.5-flash-lite").trim();
 		const question = "source language: " + source + "\ntarget language: " + lang + "\n" + JSON.stringify(lines);
 		const answer = await fetch(
@@ -300,6 +319,11 @@ export class ProgressStore extends DurableObject {
 				signal: AbortSignal.timeout(TRANSLATE_TIMEOUT),
 			},
 		);
+		if (answer.status === 429) {
+			// Its quota is spent for now: asking it again on the next page only costs the page time.
+			GEMINI_QUIET_UNTIL = Date.now() + QUIET_MILLIS;
+			throw new Error("HTTP 429");
+		}
 		if (!answer.ok) throw new Error("HTTP " + answer.status);
 		const j = await answer.json().catch(() => ({}));
 		const text = (j?.candidates?.[0]?.content?.parts || []).map((part) => String(part?.text || "")).join("");
@@ -345,7 +369,7 @@ export class ProgressStore extends DurableObject {
 		const email = String(this.env.MYMEMORY_EMAIL || "").trim();
 		const translations = await Promise.all(
 			lines.map(async (l) => {
-				const text = l.text.slice(0, MYMEMORY_LINE_MAX);
+				const text = String(l?.text ?? "").slice(0, MYMEMORY_LINE_MAX);
 				let url =
 					"https://api.mymemory.translated.net/get?q=" + encodeURIComponent(text) +
 					"&langpair=" + encodeURIComponent(source + "|" + lang);
@@ -354,7 +378,7 @@ export class ProgressStore extends DurableObject {
 				if (!answer.ok) return { id: l.id, t: "" };
 				const j = await answer.json().catch(() => ({}));
 				const t = String(j?.responseData?.translatedText || "").trim();
-				const usable = t && !/QUERY LENGTH LIMIT|MYMEMORY WARNING/i.test(t) && !foreignScript(t, lang);
+				const usable = t && !/QUERY LENGTH LIMIT|MYMEMORY WARNING|NO QUERY SPECIFIED|INVALID/i.test(t) && !foreignScript(t, lang);
 				return { id: l.id, t: usable ? t : "" };
 			}),
 		);
@@ -369,7 +393,7 @@ export class ProgressStore extends DurableObject {
 			lines.map(async (l) => {
 				const url =
 					"https://translate.googleapis.com/translate_a/single?client=gtx&sl=" + encodeURIComponent(from) +
-					"&tl=" + encodeURIComponent(lang) + "&dt=t&q=" + encodeURIComponent(l.text.slice(0, 1500));
+					"&tl=" + encodeURIComponent(lang) + "&dt=t&q=" + encodeURIComponent(String(l?.text ?? "").slice(0, 1500));
 				const answer = await fetch(url, { signal: AbortSignal.timeout(TRANSLATE_TIMEOUT) });
 				if (!answer.ok) return { id: l.id, t: "" };
 				const j = await answer.json().catch(() => null);
@@ -382,6 +406,23 @@ export class ProgressStore extends DurableObject {
 	}
 
 	// One round to the model, with the answer as text: the prompt is the system message and the page is the question.
+	async askOther(system, question) {
+		const messages = [{ role: "system", content: system }];
+		if (question) messages.push({ role: "user", content: question });
+		let result;
+		try {
+			result = await this.env.AI.run(TRANSLATE_MODEL_AGAIN, {
+				messages,
+				max_tokens: TRANSLATE_MAX_TOKENS,
+				temperature: 0.2,
+			});
+		} catch (e) {
+			throw new HttpError(502, "The second model did not answer");
+		}
+		const said = result?.response ?? result?.choices?.[0]?.message?.content ?? "";
+		return typeof said === "string" ? said : JSON.stringify(said ?? "");
+	}
+
 	async ask(system, question) {
 		const messages = [{ role: "system", content: system }];
 		if (question) messages.push({ role: "user", content: question });
@@ -395,7 +436,9 @@ export class ProgressStore extends DurableObject {
 		} catch (e) {
 			throw new HttpError(502, "The translation model did not answer");
 		}
-		return String(result?.response ?? result?.choices?.[0]?.message?.content ?? "");
+		const said = result?.response ?? result?.choices?.[0]?.message?.content ?? "";
+		// A model that answers with structure, not text, comes back as an object: String() would lose it.
+		return typeof said === "string" ? said : JSON.stringify(said ?? "");
 	}
 
 	// --- the one-time copy of what this account already had on the accounts server ---
