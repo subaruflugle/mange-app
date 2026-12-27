@@ -103,7 +103,7 @@ class TranslationController(
 
     private fun cacheDir(): File = File(context.cacheDir, "translate")
 
-    private fun keyOf(chapterId: Long, index: Int): String = "$chapterId-$index-${language}"
+    private fun keyOf(chapterId: Long, index: Int): String = "$chapterId-$index-$language"
 
     private suspend fun build(chapterId: Long, index: Int, stream: () -> InputStream?, key: String): File? =
         withContext(Dispatchers.IO) {

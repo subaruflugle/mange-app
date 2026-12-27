@@ -29,6 +29,7 @@ const TRANSLATE_TIMEOUT = 25000; // a provider that has not answered by then is 
 // the chain asks them in lives in chain(), and a provider whose key is missing is never asked.
 const PROVIDERS = {
 	cf: (store, lines, lang, source) => store.viaCloudflare(lines, lang, source),
+	gemini: (store, lines, lang, source) => store.viaGemini(lines, lang, source),
 	mymemory: (store, lines, lang, source) => store.viaMyMemory(lines, lang, source),
 	gtx: (store, lines, lang, source) => store.viaGtx(lines, lang, source),
 };
@@ -194,7 +195,7 @@ export class ProgressStore extends DurableObject {
 	// The order the page is offered to: Cloudflare first because it reads the whole page at once, then the free
 	// spares. A provider is only in the chain when the server holds what it needs.
 	chain() {
-		return ["cf", "mymemory", "gtx"];
+		return ["cf", "gemini", "mymemory", "gtx"];
 	}
 
 	// One page, once, for today. Kept per account so a new day starts fresh.
@@ -227,6 +228,32 @@ export class ProgressStore extends DurableObject {
 			});
 		}
 		return { translations };
+	}
+
+	// Gemini reads the page in one request, the way Cloudflare does. The key and the model are the server's, and
+	// without the key this provider is passed over.
+	async viaGemini(lines, lang, source) {
+		const key = String(this.env.GEMINI_KEY || "").trim();
+		if (!key) throw new Error("no key");
+		const model = String(this.env.GEMINI_MODEL || "gemini-3.5-flash-lite").trim();
+		const question = "source language: " + source + "\ntarget language: " + lang + "\n" + JSON.stringify(lines);
+		const answer = await fetch(
+			"https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent",
+			{
+				method: "POST",
+				headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
+				body: JSON.stringify({
+					systemInstruction: { parts: [{ text: TRANSLATE_SYSTEM }] },
+					contents: [{ role: "user", parts: [{ text: question }] }],
+					generationConfig: { temperature: 0.2, maxOutputTokens: TRANSLATE_MAX_TOKENS },
+				}),
+				signal: AbortSignal.timeout(TRANSLATE_TIMEOUT),
+			},
+		);
+		if (!answer.ok) throw new Error("HTTP " + answer.status);
+		const j = await answer.json().catch(() => ({}));
+		const text = (j?.candidates?.[0]?.content?.parts || []).map((part) => String(part?.text || "")).join("");
+		return { translations: readTranslations(text, lines) };
 	}
 
 	// MyMemory takes one short line per request and needs the source language spelled as a pair. The address in

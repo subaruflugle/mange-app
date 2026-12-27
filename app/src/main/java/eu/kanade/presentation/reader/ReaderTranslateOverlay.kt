@@ -1,7 +1,6 @@
 package eu.kanade.presentation.reader
 
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,7 +29,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -87,7 +85,13 @@ fun ReaderTranslateOverlay(
                 .size(56.dp)
                 .combinedClickable(onClick = onToggle, onLongClick = { picking = true }),
             shape = CircleShape,
-            color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+            color = if (on) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.surface.copy(
+                    alpha = 0.94f,
+                )
+            },
             contentColor = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
             tonalElevation = 3.dp,
             shadowElevation = 6.dp,
@@ -198,7 +202,10 @@ fun ReaderTranslateOverlay(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
-                        RadioButton(selected = code == language, onClick = { onLanguage(code); picking = false })
+                        RadioButton(selected = code == language, onClick = {
+                            onLanguage(code)
+                            picking = false
+                        })
                         Text(text = name, style = MaterialTheme.typography.bodyLarge)
                     }
                 }
