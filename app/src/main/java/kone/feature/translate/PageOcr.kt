@@ -70,7 +70,13 @@ internal object PageOcr {
         PageScript.LATIN -> if (letter in 'A'..'Z' || letter in 'a'..'z') 1 else 0
         PageScript.KOREAN -> if (letter in HANGUL) 3 else 0
         PageScript.CHINESE -> if (letter in HAN) 3 else 0
-        PageScript.JAPANESE -> if (letter in KANA) 3 else if (letter in HAN) 3 else 0
+        PageScript.JAPANESE -> if (letter in KANA) {
+            3
+        } else if (letter in HAN) {
+            3
+        } else {
+            0
+        }
     }
 
     /** Every block of text on [page], with the box it sits in. */

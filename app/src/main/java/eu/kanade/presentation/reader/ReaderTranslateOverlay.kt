@@ -9,11 +9,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
@@ -25,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kone.feature.translate.TranslationController
@@ -82,11 +84,29 @@ fun ReaderTranslateOverlay(
                     modifier = Modifier.padding(vertical = 22.dp, horizontal = 18.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    CircularProgressIndicator(modifier = Modifier.size(52.dp), strokeWidth = 4.dp)
-                    Spacer(Modifier.size(16.dp))
+                    val total = maxOf(pages, progress.number)
+                    val share = if (total > 0) progress.number.toFloat() / total else 0f
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        LinearProgressIndicator(
+                            progress = { share.coerceIn(0f, 1f) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(10.dp),
+                            strokeCap = StrokeCap.Round,
+                        )
+                        Text(
+                            text = "${(share * 100).toInt()}٪",
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
+                    Spacer(Modifier.size(14.dp))
                     Text(
-                        text = if (pages > 0) {
-                            stringResource(MR.strings.translate_working, progress.number, pages)
+                        text = if (total > 0) {
+                            stringResource(MR.strings.translate_working, progress.number, total)
                         } else {
                             stringResource(MR.strings.translate_working_page, progress.number)
                         },

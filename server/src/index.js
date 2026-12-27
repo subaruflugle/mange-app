@@ -27,6 +27,8 @@ const TRANSLATE_GAP_BUDGET = 20000; // after this long, a line still empty is no
 const TRANSLATE_MAX_TOKENS = 4096; // room for the answer
 const TRANSLATE_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 const TRANSLATE_MODEL_AGAIN = "@cf/mistralai/mistral-small-3.1-24b-instruct";
+const TRANSLATE_MODEL_SCOUT = "@cf/meta/llama-4-scout-17b-16e-instruct";
+const GROQ_MODEL_AGAIN = "qwen/qwen3.8-27b";
 const QUIET_MILLIS = 60000; // how long a service that is out of quota is left alone
 let GEMINI_QUIET_UNTIL = 0;
 const TRANSLATE_TIMEOUT = 25000; // a provider that has not answered by then is passed over
@@ -34,8 +36,19 @@ const TRANSLATE_TIMEOUT = 25000; // a provider that has not answered by then is 
 // the chain asks them in lives in chain(), and a provider whose key is missing is never asked.
 const PROVIDERS = {
 	cf: (store, lines, lang, source) => store.viaCloudflare(lines, lang, source),
+	cfagain: (store, lines, lang, source) => store.viaCloudflareModel(TRANSLATE_MODEL_AGAIN, lines, lang, source),
+	cfscout: (store, lines, lang, source) => store.viaCloudflareModel(TRANSLATE_MODEL_SCOUT, lines, lang, source),
 	gemini: (store, lines, lang, source) => store.viaGemini(lines, lang, source),
 	groq: (store, lines, lang, source) => store.viaGroq(lines, lang, source),
+	groqagain: (store, lines, lang, source) =>
+		store.viaOpenAi(
+			"https://api.groq.com/openai/v1/chat/completions",
+			String(store.env.GROQ_KEY || "").trim(),
+			String(store.env.GROQ_MODEL_AGAIN || GROQ_MODEL_AGAIN).trim(),
+			lines,
+			lang,
+			source,
+		),
 	mymemory: (store, lines, lang, source) => store.viaMyMemory(lines, lang, source),
 	gtx: (store, lines, lang, source) => store.viaGtx(lines, lang, source),
 };
@@ -221,7 +234,7 @@ export class ProgressStore extends DurableObject {
 	// The order the page is offered to: Cloudflare first because it reads the whole page at once, then the free
 	// spares. A provider is only in the chain when the server holds what it needs.
 	chain() {
-		return ["cf", "gemini", "groq", "mymemory", "gtx"];
+		return ["cf", "cfagain", "cfscout", "gemini", "groq", "groqagain", "mymemory", "gtx"];
 	}
 
 	// Lines the provider left empty, asked for one at a time. A handful at most, so a slow answer cannot hold
@@ -413,20 +426,32 @@ export class ProgressStore extends DurableObject {
 
 	// One round to the model, with the answer as text: the prompt is the system message and the page is the question.
 	async askOther(system, question) {
+		return this.askModel(TRANSLATE_MODEL_AGAIN, system, question);
+	}
+
+	// One of this account's other models, asked the same way as the first one.
+	async askModel(model, system, question) {
 		const messages = [{ role: "system", content: system }];
 		if (question) messages.push({ role: "user", content: question });
 		let result;
 		try {
-			result = await this.env.AI.run(TRANSLATE_MODEL_AGAIN, {
+			result = await this.env.AI.run(model, {
 				messages,
 				max_tokens: TRANSLATE_MAX_TOKENS,
 				temperature: 0.2,
 			});
 		} catch (e) {
-			throw new HttpError(502, "The second model did not answer");
+			throw new HttpError(502, "The model did not answer");
 		}
 		const said = result?.response ?? result?.choices?.[0]?.message?.content ?? "";
 		return typeof said === "string" ? said : JSON.stringify(said ?? "");
+	}
+
+	// The whole page, through one of the account's other models.
+	async viaCloudflareModel(model, lines, lang, source) {
+		const question = "source language: " + source + "\ntarget language: " + lang + "\n" + JSON.stringify(lines);
+		const answer = await this.askModel(model, TRANSLATE_SYSTEM, question);
+		return { translations: readTranslations(answer, lines) };
 	}
 
 	async ask(system, question) {
