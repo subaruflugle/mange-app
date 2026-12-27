@@ -1,6 +1,7 @@
 package kone.feature.translate
 
 import android.graphics.Bitmap
+import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -48,7 +49,7 @@ internal object PagePainter {
             val room = inside(page, box) ?: if (enclosed(page, box)) box else continue
             // The bubble's own colour, read inside the room the words are given: a white bubble stays white and a
             // dark one stays dark, so the fill never shows as a plate behind the words.
-            val background = dominantIn(page, room)
+            val background = edgeColour(page, room)
             // The old words go under a flat fill of the bubble's own colour, kept inside the room: a blurred copy
             // of the block leaves the words it covered showing through as a grey smear.
             canvas.save()
@@ -78,19 +79,22 @@ internal object PagePainter {
     }
 
     // The colours just outside the box, which are what the box has to be filled with.
-    // The colour most of the room is, sampled on a grid so a page-sized room stays cheap to read.
-    private fun dominantIn(page: Bitmap, room: Rect): Int {
-        val stepX = max(1, room.width() / 24)
-        val stepY = max(1, room.height() / 24)
-        val points = ArrayList<Int>(1024)
+    // The colour of the paper the words sit on: read from the ring just inside the room's own edge, where no word
+    // ever reaches, so a white bubble gives white and a dark one gives its dark.
+    private fun edgeColour(page: Bitmap, room: Rect): Int {
+        val points = ArrayList<Int>(512)
+        val step = max(1, room.width() / 24)
+        var x = room.left + 1
+        while (x < room.right - 1) {
+            points.add(at(page, x, room.top + 1))
+            points.add(at(page, x, room.bottom - 1))
+            x += step
+        }
         var y = room.top + 1
-        while (y < room.bottom) {
-            var x = room.left + 1
-            while (x < room.right) {
-                points.add(at(page, x, y))
-                x += stepX
-            }
-            y += stepY
+        while (y < room.bottom - 1) {
+            points.add(at(page, room.left + 1, y))
+            points.add(at(page, room.right - 1, y))
+            y += step
         }
         return dominantOf(points.toIntArray())
     }
@@ -98,6 +102,8 @@ internal object PagePainter {
     private fun fill(colour: Int): Paint = Paint().apply {
         color = colour
         style = Paint.Style.FILL
+        // The fill's edge fades instead of ending in a line, so the paper shows no rectangle behind the words.
+        maskFilter = BlurMaskFilter(FEATHER, BlurMaskFilter.Blur.NORMAL)
     }
 
     // The room a block may write in: the block's own rect, grown outwards while the edge it grows into is empty
@@ -267,6 +273,9 @@ internal object PagePainter {
     private const val MIN_BOX = 14
     private const val MIN_SIZE = 3.5f
     private const val MAX_SIZE = 48f
+
+    /** How far the fill's edge fades, in pixels. */
+    private const val FEATHER = 3.5f
 
     // What counts as empty paper, and what counts as a drawn line.
     private const val LIGHT = 205
