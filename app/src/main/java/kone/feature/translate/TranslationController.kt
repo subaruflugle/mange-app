@@ -278,10 +278,14 @@ class TranslationController(
         }
         // A line the model left out is asked for on its own, so no bubble keeps its original words.
         val missing = blocks.filter { it.id !in out }
-        if (missing.isNotEmpty()) {
-            val alone = missing.map { it.copy(text = sentenceOf(it.text, script)) }
+        for (gap in missing.chunked(GAP_LINES)) {
+            val alone = gap.map { it.copy(text = sentenceOf(it.text, script)) }
             val again = api.translate(chapterId, language, script, alone)
             if (again is TranslationApi.Outcome.Done) out.putAll(again.lines)
+            Log.d(
+                TAG,
+                "asked again for ${alone.size} lines, got ${(again as? TranslationApi.Outcome.Done)?.lines?.size ?: 0}",
+            )
         }
         return out
     }
@@ -370,8 +374,9 @@ class TranslationController(
         const val TAG = "KoneTranslate"
         const val FACE = "fonts/noto_naskh_arabic.ttf"
         val RIGHT_TO_LEFT = setOf("ar", "fa", "ur", "he", "ckb")
-        const val MAX_LINES = 60
+        const val MAX_LINES = 20
         const val MAX_WAITING = 12
+        const val GAP_LINES = 4
         const val WORKERS = 3
         const val IDLE_MILLIS = 15_000L
         const val BAND = 1600

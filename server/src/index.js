@@ -22,7 +22,8 @@ const TOMBSTONE_DAYS = 90; // how long a deleted record is remembered for other 
 const MIGRATE_PAGES = 40; // history pages taken from the accounts server in the one-time copy
 // translation: the lines of one page, sent to the account's own Workers AI
 const TRANSLATE_MAX_LINES = 60; // lines accepted in one request
-const TRANSLATE_MAX_TOKENS = 2048; // room for the answer
+const TRANSLATE_GAP_LINES = 10; // lines a provider left out that are asked for again, one by one
+const TRANSLATE_MAX_TOKENS = 4096; // room for the answer
 const TRANSLATE_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 const TRANSLATE_TIMEOUT = 25000; // a provider that has not answered by then is passed over
 // One adapter per translation service. Adding another is one entry here and one method on the store; the order
@@ -184,8 +185,11 @@ export class ProgressStore extends DurableObject {
 				const done = await ask(this, lines, lang, source);
 				if (done && done.translations.some((t) => t.t)) {
 					if (trouble.length) console.log("translate: fell back", JSON.stringify({ provider: name, trouble }));
+					// A long answer is sometimes cut short: the lines it left empty are asked for on their own,
+					// so a bubble never keeps the words the page was printed with.
+					const filled = await this.fillGaps(done.translations, lines, lang, source, name);
 					await this.countChapter(who, chapter);
-					return json({ ok: true, provider: name, translations: done.translations });
+					return json({ ok: true, provider: name, translations: filled });
 				}
 				trouble.push(name + ": nothing usable");
 			} catch (e) {
@@ -200,6 +204,26 @@ export class ProgressStore extends DurableObject {
 	// spares. A provider is only in the chain when the server holds what it needs.
 	chain() {
 		return ["cf", "gemini", "groq", "mymemory", "gtx"];
+	}
+
+	// Lines the provider left empty, asked for one at a time. A handful at most, so a slow answer cannot hold
+	// the page for long, and each one gets the provider's whole attention.
+	async fillGaps(translations, lines, lang, source, name) {
+		const empty = translations.filter((t) => !t.t);
+		if (!empty.length) return translations;
+		const ask = PROVIDERS[name];
+		if (!ask) return translations;
+		const filled = new Map();
+		for (const line of empty.slice(0, TRANSLATE_GAP_LINES)) {
+			try {
+				const one = await ask(this, [line], lang, source);
+				const said = one?.translations?.find((t) => t.id === line.id);
+				if (said && said.t) filled.set(line.id, said.t);
+			} catch (e) {
+				console.log("translate: gap still empty", JSON.stringify({ id: line.id, why: e?.message || "failed" }));
+			}
+		}
+		return translations.map((t) => ({ id: t.id, t: t.t || filled.get(t.id) || "" }));
 	}
 
 	// The chapters translated today, kept per account so a new day starts fresh.

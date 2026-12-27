@@ -47,6 +47,14 @@ class PagePainterDeviceTest {
         assertEquals("a block of text was left unpainted: $counters", counters.read, counters.painted)
     }
 
+    /** The page from the app's own screenshot, where part of the page stayed in English. */
+    @Test
+    fun aPageWithColumnsComesOutTranslated() = runBlocking {
+        val counters = page("page-2.jpg", "columns")
+        assertTrue("the column page's text was not found: $counters", counters.read >= 6)
+        assertEquals("a block of text was left unpainted: $counters", counters.read, counters.painted)
+    }
+
     @Test
     fun aBigPageWithSmallWordsComesOutTranslated() = runBlocking {
         val counters = page("page-big.jpg", "big")
