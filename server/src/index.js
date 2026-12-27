@@ -20,6 +20,12 @@ const HISTORY_PAGE = 50; // records in one GET /api/history page
 const HISTORY_PAGE_MAX = 100; // most a page may ask for
 const TOMBSTONE_DAYS = 90; // how long a deleted record is remembered for other devices
 const MIGRATE_PAGES = 40; // history pages taken from the accounts server in the one-time copy
+// translation: the lines of one page, sent to the account's own Workers AI
+const TRANSLATE_MAX_LINES = 60; // lines accepted in one request
+const TRANSLATE_MAX_TOKENS = 2048; // room for the answer
+const TRANSLATE_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+const TRANSLATE_SYSTEM =
+	"You translate the dialogue of manga, manhwa and manhua pages. You are given the lines of one page in the page's original language, in reading order, as JSON: [{\"id\":1,\"text\":\"...\"}]. Translate every line into the target language. Keep the speaker's tone and register, keep character names and honorifics as they are, never merge two lines into one and never split one line, and add nothing of your own. Write only in the target language's own script, never mixing in the original language's characters. Answer with JSON only and no other text: [{\"id\":1,\"t\":\"...\"}] with the same ids you were given.";
 
 export default {
 	async fetch(request, env) {
@@ -78,6 +84,8 @@ export class ProgressStore extends DurableObject {
 		if (pathname === "/api/backup/tachibk" && m === "DELETE") return this.blobDelete(key);
 		if (pathname === "/api/backup" && m === "GET") return this.listBackups(key);
 
+		if (pathname === "/api/translate" && m === "POST") return this.translate(who, await body(request));
+
 		if (pathname === "/api/history" && m === "GET") return this.listHistory(key, searchParams);
 		if (pathname === "/api/history" && m === "PUT") return this.putHistory(key, null, await body(request));
 		if (pathname === "/api/history" && m === "POST") return this.pushHistory(key, await body(request));
@@ -115,7 +123,56 @@ export class ProgressStore extends DurableObject {
 		const j = await answer.json().catch(() => ({}));
 		const uid = String(j?.user?.uid || "").trim();
 		if (!uid) throw new HttpError(503, "The accounts server does not hand out account ids yet");
-		return { id: uid, token };
+		// the plan comes with the same answer, so a paid feature costs no second call
+		return {
+			id: uid,
+			token,
+			isAdmin: j?.user?.isAdmin === true,
+			pro: j?.user?.pro === true,
+			plan: String(j?.user?.proPlan || ""),
+		};
+	}
+
+	// --- translation: a page's lines, translated by the account's own Workers AI ---
+	// Yearly accounts and the admin account only, and the answer is the only thing that decides: the app hides
+	// the button, but this is where the line is drawn.
+
+	async translate(who, payload) {
+		if (!(who.isAdmin || (who.pro && who.plan === "yearly"))) throw new HttpError(403, "A yearly plan translates");
+
+		const lang = clip(payload?.lang, 16);
+		const source = clip(payload?.source, 24) || "unknown";
+		const blocks = Array.isArray(payload?.blocks) ? payload.blocks : [];
+		if (!lang || blocks.length === 0) throw new HttpError(400, "Nothing to translate");
+		if (blocks.length > TRANSLATE_MAX_LINES) throw new HttpError(413, "Too many lines");
+
+		const lines = blocks
+			.map((b, i) => ({ id: Number(b?.id) || i + 1, text: String(b?.text ?? "").trim().slice(0, 600) }))
+			.filter((l) => l.text.length > 0);
+		if (lines.length === 0) throw new HttpError(400, "Nothing to translate");
+
+		const answer = await this.ask(
+			TRANSLATE_SYSTEM,
+			"source language: " + source + "\ntarget language: " + lang + "\n" + JSON.stringify(lines),
+		);
+		return json({ ok: true, translations: readTranslations(answer, lines) });
+	}
+
+	// One round to the model, with the answer as text: the prompt is the system message and the page is the question.
+	async ask(system, question) {
+		const messages = [{ role: "system", content: system }];
+		if (question) messages.push({ role: "user", content: question });
+		let result;
+		try {
+			result = await this.env.AI.run(TRANSLATE_MODEL, {
+				messages,
+				max_tokens: TRANSLATE_MAX_TOKENS,
+				temperature: 0.2,
+			});
+		} catch (e) {
+			throw new HttpError(502, "The translation model did not answer");
+		}
+		return String(result?.response ?? result?.choices?.[0]?.message?.content ?? "");
 	}
 
 	// --- the one-time copy of what this account already had on the accounts server ---
@@ -417,6 +474,28 @@ async function historyRecord(payload, pathWork) {
 		read: payload.read === undefined ? true : !!payload.read,
 		updated_at: Number.isFinite(at) && at > 0 ? Math.min(Math.floor(at), now) : now,
 	};
+}
+
+// The model is asked for JSON and usually gives it, but a stray fence or a word before it must not lose the page.
+function readTranslations(answer, lines) {
+	const start = answer.indexOf("[");
+	const end = answer.lastIndexOf("]");
+	let list = [];
+	if (start >= 0 && end > start) {
+		try {
+			list = JSON.parse(answer.slice(start, end + 1));
+		} catch (e) {
+			list = [];
+		}
+	}
+	const byId = new Map();
+	for (const item of Array.isArray(list) ? list : []) {
+		const id = Number(item?.id);
+		const t = String(item?.t ?? item?.text ?? "").trim();
+		if (Number.isFinite(id) && t) byId.set(id, t);
+	}
+	// A line the model left out comes back empty, and the app keeps that line as it was.
+	return lines.map((l) => ({ id: l.id, t: byId.get(l.id) || "" }));
 }
 
 function clip(v, max) {
