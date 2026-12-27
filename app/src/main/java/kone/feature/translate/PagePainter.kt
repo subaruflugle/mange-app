@@ -109,7 +109,7 @@ internal object PagePainter {
     // stops the walk. A slanted bubble's box reaches past its own border, and a bar inside it is not white, so the
     // words are written in the part that really is empty. Null when the middle is not empty (words on dark art) or
     // when the walk finds no edge at all, which is what a line of noise on a blank page looks like.
-    private fun inside(page: Bitmap, box: Rect): Rect? {
+    internal fun inside(page: Bitmap, box: Rect): Rect? {
         val middleX = (box.left + box.right) / 2
         val middleY = (box.top + box.bottom) / 2
         if (!empty(page, middleX, middleY)) return null
