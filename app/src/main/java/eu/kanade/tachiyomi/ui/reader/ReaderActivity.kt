@@ -311,7 +311,7 @@ class ReaderActivity : BaseActivity() {
 
                 LaunchedEffect(Unit) {
                     runCatching { communityApi.account() }
-                }()
+                }
 
                 // The page on screen is translated first; the pages around it follow behind, one at a time.
                 LaunchedEffect(state.currentPage, translateOn, state.currentChapter?.chapter?.id) {

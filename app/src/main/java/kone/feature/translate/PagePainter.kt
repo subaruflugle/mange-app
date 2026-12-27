@@ -10,6 +10,7 @@ import android.graphics.Shader
 import android.graphics.Typeface
 import android.text.Layout
 import android.text.StaticLayout
+import android.text.TextDirectionHeuristic
 import android.text.TextDirectionHeuristics
 import android.text.TextPaint
 import android.text.TextUtils
@@ -181,7 +182,7 @@ internal object PagePainter {
         text: String,
         paint: TextPaint,
         width: Int,
-        direction: TextDirectionHeuristics,
+        direction: TextDirectionHeuristic,
         maxLines: Int = Int.MAX_VALUE,
     ): StaticLayout =
         StaticLayout.Builder.obtain(text, 0, text.length, paint, width)
