@@ -152,11 +152,9 @@ internal object PagePainter {
         if (width < 10 || height < 10) return false
         val direction = if (rightToLeft) TextDirectionHeuristics.RTL else TextDirectionHeuristics.FIRSTSTRONG_LTR
 
-        // Start at the size the page wrote these words in, so the translation takes the same room they did.
-        var size = when {
-            lineHeight > 0 -> min(lineHeight * 1.1f, MAX_SIZE)
-            else -> min(height.toFloat(), MAX_SIZE)
-        }
+        // The largest size the box can hold, so the translation fills the room the original words had; it only
+        // comes down when the words do not fit at that size.
+        var size = min(height.toFloat(), MAX_SIZE)
         var ready: StaticLayout? = null
         while (size >= MIN_SIZE) {
             paint.textSize = size
