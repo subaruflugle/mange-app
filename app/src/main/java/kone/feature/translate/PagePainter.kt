@@ -49,7 +49,7 @@ internal object PagePainter {
             if (box.width() < 4 || box.height() < 4) continue
             // The room the words may use: the bubble itself when the artwork shows where it ends. A block that is
             // not inside anything is the reader's noise, and nothing is written for it.
-            val room = inside(page, box) ?: box
+            val room = inside(page, box) ?: if (enclosed(page, box)) box else continue
             val background = dominantOf(surround(page, box))
             val patch = patchOf(page, box)
             canvas.drawBitmap(patch, box.left.toFloat(), box.top.toFloat(), soft)
@@ -105,27 +105,60 @@ internal object PagePainter {
     }
 
     /** The colours just outside the box, which are what the box has to be filled with. */
-    // The inside of the bubble a block sits in: from the block's middle, out in four directions until the artwork
-    // stops the walk. A slanted bubble's box reaches past its own border, and a bar inside it is not white, so the
-    // words are written in the part that really is empty. Null when the middle is not empty (words on dark art) or
-    // when the walk finds no edge at all, which is what a line of noise on a blank page looks like.
+    // The inside of the bubble a block sits in: from a point near the block's middle, out in four directions until
+    // the artwork stops the walk. A slanted bubble's box reaches past its own border, and a bar inside it is not
+    // white, so the words are written in the part that really is empty. Null when the middle is drawn on, or when
+    // the walk runs off the page, which is what a line of noise on blank paper looks like.
     internal fun inside(page: Bitmap, box: Rect): Rect? {
         val middleX = (box.left + box.right) / 2
         val middleY = (box.top + box.bottom) / 2
-        if (!empty(page, middleX, middleY)) return null
+        var fromX = -1
+        var fromY = -1
+        // A letter can sit exactly under the middle: the walk starts from the nearest empty spot instead.
+        search@ for (ring in 0..4) {
+            for (dy in -ring..ring) {
+                for (dx in -ring..ring) {
+                    if (empty(page, middleX + dx, middleY + dy)) {
+                        fromX = middleX + dx
+                        fromY = middleY + dy
+                        break@search
+                    }
+                }
+            }
+        }
+        if (fromX < 0) return null
         val reach = max(box.width(), box.height())
-        var left = middleX
-        while (left > 0 && middleX - left < reach && empty(page, left - 1, middleY)) left--
-        var right = middleX
-        while (right < page.width - 1 && right - middleX < reach && empty(page, right + 1, middleY)) right++
-        var top = middleY
-        while (top > 0 && middleY - top < reach && empty(page, middleX, top - 1)) top--
-        var bottom = middleY
-        while (bottom < page.height - 1 && bottom - middleY < reach && empty(page, middleX, bottom + 1)) bottom++
+        var left = fromX
+        while (left > 0 && fromX - left < reach && empty(page, left - 1, fromY)) left--
+        var right = fromX
+        while (right < page.width - 1 && right - fromX < reach && empty(page, right + 1, fromY)) right++
+        var top = fromY
+        while (top > 0 && fromY - top < reach && empty(page, fromX, top - 1)) top--
+        var bottom = fromY
+        while (bottom < page.height - 1 && bottom - fromY < reach && empty(page, fromX, bottom + 1)) bottom++
         val found = Rect(left, top, right, bottom)
         if (found.width() < box.width() || found.height() < box.height()) return null
         if (found.width() >= page.width - 2 || found.height() >= page.height - 2) return null
         return found
+    }
+
+    // Something drawn near the block: a bubble's border, the lines of the art, a caption box's edge. A line the
+    // reader invented on blank paper has nothing around it at all.
+    private fun enclosed(page: Bitmap, box: Rect): Boolean {
+        val step = max(1, min(box.width(), box.height()) / 12)
+        for (depth in intArrayOf(5, 12, 22, 34, 48, 64)) {
+            var x = box.left - depth
+            while (x < box.right + depth) {
+                if (dark(page, x, box.top - depth) || dark(page, x, box.bottom + depth)) return true
+                x += step
+            }
+            var y = box.top - depth
+            while (y < box.bottom + depth) {
+                if (dark(page, box.left - depth, y) || dark(page, box.right + depth, y)) return true
+                y += step
+            }
+        }
+        return false
     }
 
     private fun empty(page: Bitmap, x: Int, y: Int): Boolean = luma(at(page, x, y)) > LIGHT
@@ -261,6 +294,6 @@ internal object PagePainter {
     private const val FEATHER = 1.6f
 
     // What counts as empty paper, and what counts as a drawn line.
-    private const val LIGHT = 110
+    private const val LIGHT = 205
     private const val DARK = 90
 }
