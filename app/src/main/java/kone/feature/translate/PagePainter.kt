@@ -50,7 +50,9 @@ internal object PagePainter {
             // The words may use the room the bubble has under the original line rather than be cut short.
             val room = minOf(page.height - box.top, (box.height() * GROW).toInt()).coerceAtLeast(box.height())
             val used = Rect(box.left, box.top, box.right, box.top + room)
-            val background = dominantOf(surround(page, used))
+            // The colour is read around the block itself: the grown rect reaches past the bubble into the panel
+            // behind it, and a dark panel would put white words on a white bubble.
+            val background = dominantOf(surround(page, box))
             val patch = patchOf(page, used)
             canvas.drawBitmap(patch, used.left.toFloat(), used.top.toFloat(), soft)
             patch.recycle()
