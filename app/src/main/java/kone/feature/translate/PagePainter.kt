@@ -105,41 +105,46 @@ internal object PagePainter {
     }
 
     /** The colours just outside the box, which are what the box has to be filled with. */
-    // The inside of the bubble a block sits in: from a point near the block's middle, out in four directions until
-    // the artwork stops the walk. A slanted bubble's box reaches past its own border, and a bar inside it is not
-    // white, so the words are written in the part that really is empty. Null when the middle is drawn on, or when
-    // the walk runs off the page, which is what a line of noise on blank paper looks like.
+    // The room a block may write in: the block's own rect, grown outwards while the edge it grows into is empty
+    // paper. It stops at the bubble's border, at a bar inside the bubble, and at the drawing, so a slanted bubble's
+    // box no longer decides where the words go. Null when the growth never meets an edge, which is what a line of
+    // noise on blank paper looks like.
     internal fun inside(page: Bitmap, box: Rect): Rect? {
-        val middleX = (box.left + box.right) / 2
-        val middleY = (box.top + box.bottom) / 2
-        var fromX = -1
-        var fromY = -1
-        // A letter can sit exactly under the middle: the walk starts from the nearest empty spot instead.
-        search@ for (ring in 0..4) {
-            for (dy in -ring..ring) {
-                for (dx in -ring..ring) {
-                    if (empty(page, middleX + dx, middleY + dy)) {
-                        fromX = middleX + dx
-                        fromY = middleY + dy
-                        break@search
-                    }
-                }
-            }
-        }
-        if (fromX < 0) return null
-        val reach = max(box.width(), box.height())
-        var left = fromX
-        while (left > 0 && fromX - left < reach && empty(page, left - 1, fromY)) left--
-        var right = fromX
-        while (right < page.width - 1 && right - fromX < reach && empty(page, right + 1, fromY)) right++
-        var top = fromY
-        while (top > 0 && fromY - top < reach && empty(page, fromX, top - 1)) top--
-        var bottom = fromY
-        while (bottom < page.height - 1 && bottom - fromY < reach && empty(page, fromX, bottom + 1)) bottom++
+        var left = box.left
+        var right = box.right
+        var top = box.top
+        var bottom = box.bottom
+        val guard = page.width + page.height
+        var steps = 0
+        while (left > 0 && steps++ < guard && columnEmpty(page, left - 1, top, bottom)) left--
+        steps = 0
+        while (right < page.width - 1 && steps++ < guard && columnEmpty(page, right + 1, top, bottom)) right++
+        steps = 0
+        while (top > 0 && steps++ < guard && rowEmpty(page, top - 1, left, right)) top--
+        steps = 0
+        while (bottom < page.height - 1 && steps++ < guard && rowEmpty(page, bottom + 1, left, right)) bottom++
         val found = Rect(left, top, right, bottom)
         if (found.width() < box.width() || found.height() < box.height()) return null
         if (found.width() >= page.width - 2 || found.height() >= page.height - 2) return null
         return found
+    }
+
+    private fun columnEmpty(page: Bitmap, x: Int, top: Int, bottom: Int): Boolean {
+        var y = top
+        while (y <= bottom) {
+            if (!empty(page, x, y)) return false
+            y += max(1, (bottom - top) / 40)
+        }
+        return true
+    }
+
+    private fun rowEmpty(page: Bitmap, y: Int, left: Int, right: Int): Boolean {
+        var x = left
+        while (x <= right) {
+            if (!empty(page, x, y)) return false
+            x += max(1, (right - left) / 40)
+        }
+        return true
     }
 
     // Something drawn near the block: a bubble's border, the lines of the art, a caption box's edge. A line the
