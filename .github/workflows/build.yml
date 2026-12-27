@@ -51,13 +51,6 @@ jobs:
         id: unit_tests
         run: ./gradlew testDebugUnitTest
 
-      - name: Upload the translated page
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: translate-check-${{ github.sha }}
-          path: app/build/translate-check
-
       - name: Verify SQLDelight migrations
         run: ./gradlew verifySqlDelightMigration
 
