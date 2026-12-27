@@ -10,6 +10,9 @@ import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
 import com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions
 import com.google.mlkit.vision.text.korean.KoreanTextRecognizerOptions
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -64,9 +67,11 @@ internal object PageOcr {
      * page that mixes scripts - a translation note, a sound effect in latin letters - is read whole.
      */
     suspend fun readAll(page: Bitmap, scripts: List<PageScript>): List<PageBlock> {
+        // The models are independent, so they run side by side: the page waits for the slowest, not for all.
         val found = ArrayList<PageBlock>()
-        for (script in scripts) {
-            for (block in read(page, script)) {
+        val reads = coroutineScope { scripts.map { script -> async { read(page, script) } }.awaitAll() }
+        for (blocks in reads) {
+            for (block in blocks) {
                 val at = found.indexOfFirst { overlaps(it.box, block.box) }
                 if (at < 0) {
                     found.add(PageBlock(found.size, block.text, Rect(block.box)))
@@ -113,5 +118,5 @@ internal object PageOcr {
         addOnCanceledListener { continuation.cancel() }
     }
 
-    private const val DETECT_WIDTH = 1200
+    private const val DETECT_WIDTH = 700
 }

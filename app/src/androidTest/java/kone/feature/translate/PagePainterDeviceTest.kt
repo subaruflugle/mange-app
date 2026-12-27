@@ -84,7 +84,7 @@ class PagePainterDeviceTest {
         save(before, File(out, "$name-before.png"))
         save(page, File(out, "$name-after.png"))
 
-        val counters = Counters(script, blocks.size, lines.size, painted, ocrMs, paintMs, blocks)
+        val counters = Counters(script, blocks.size, lines.size, painted, scriptMs, ocrMs, paintMs, blocks)
         File(out, "$name-counters.txt").writeText(counters.toString())
         println(counters)
         page.recycle()
@@ -119,13 +119,14 @@ class PagePainterDeviceTest {
         val read: Int,
         val translated: Int,
         val painted: Int,
+        val scriptMs: Long,
         val ocrMs: Long,
         val paintMs: Long,
         val blocks: List<PageBlock>,
     ) {
         override fun toString(): String = buildString {
             appendLine("script=$script read=$read translated=$translated painted=$painted failed=${read - painted}")
-            appendLine("ocrMs=$ocrMs paintMs=$paintMs pageMs=${ocrMs + paintMs}")
+            appendLine("scriptMs=$scriptMs ocrMs=$ocrMs paintMs=$paintMs pageMs=${ocrMs + paintMs}")
             blocks.forEach { appendLine("box ${it.id} ${it.box} ${it.text.replace("\n", " ").take(48)}") }
         }
     }
