@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import dev.icerock.moko.resources.StringResource
 import eu.kanade.tachiyomi.R
 import kone.feature.translate.TranslationController
 import tachiyomi.i18n.MR
@@ -215,7 +216,7 @@ fun ReaderTranslateOverlay(
 }
 
 /** The reason a translation could not be made, as the sentence the reader shows. */
-private val TranslationController.Message.text: Int
+private val TranslationController.Message.text: StringResource
     get() = when (this) {
         TranslationController.Message.SubscribersOnly -> MR.strings.translate_subscribers_only
         TranslationController.Message.OutOfPages -> MR.strings.translate_out_of_pages
