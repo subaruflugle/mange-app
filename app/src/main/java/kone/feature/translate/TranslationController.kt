@@ -119,6 +119,7 @@ class TranslationController(
             if (waiting.size < MAX_WAITING) waiting.putIfAbsent(index, stream)
         }
         start()
+        tick.trySend(Unit)
     }
 
     /**
