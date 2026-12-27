@@ -5,6 +5,7 @@ import android.graphics.Rect
 import com.google.android.gms.tasks.Task
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.TextRecognizer
 import com.google.mlkit.vision.text.TextRecognizerOptionsInterface
 import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
 import com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions
@@ -14,6 +15,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.suspendCancellableCoroutine
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -21,10 +23,18 @@ import kotlin.coroutines.resumeWithException
  * Reading a page's text on the phone: which script it is written in, and where its blocks of text sit.
  *
  * Each of the four scripts has its own on-device model, so a page is first read with all four on a small copy
- * and the one that found the most text wins. That answer is kept for the chapter, because a chapter is written
- * in one language even when a page has little on it.
+ * and the one that found the most text in its own script wins. That answer is kept for the chapter, because a
+ * chapter is written in one language even when a page has little on it.
  */
 internal object PageOcr {
+
+    private val recognizers = ConcurrentHashMap<PageScript, TextRecognizer>()
+
+    /** Chinese is asked before Japanese, so a page of hanzi with no kana is not taken for Japanese on a tie. */
+    private val DETECT_ORDER = listOf(PageScript.LATIN, PageScript.KOREAN, PageScript.CHINESE, PageScript.JAPANESE)
+    private val KANA = '\u3040'..'\u30FF'
+    private val HAN = '\u4E00'..'\u9FFF'
+    private val HANGUL = '\uAC00'..'\uD7AF'
 
     /** The script a page is written in, guessed from how much each model can read on it. */
     suspend fun script(page: Bitmap): PageScript {
@@ -33,8 +43,8 @@ internal object PageOcr {
         var bestScore = -1
         // The four models read the same small copy side by side, so the first page of a chapter waits for one.
         val scores = coroutineScope {
-            PageScript.entries.map { script ->
-                async { script to runCatching { read(small, script).sumOf { it.text.length } }.getOrDefault(0) }
+            DETECT_ORDER.map { script ->
+                async { script to runCatching { ownLetters(script, read(small, script)) }.getOrDefault(0) }
             }.awaitAll()
         }
         for ((script, score) in scores) {
@@ -47,23 +57,36 @@ internal object PageOcr {
         return best
     }
 
+    /**
+     * How much of what a model read is written in that model's own script. The Japanese, Chinese and Korean models
+     * read latin letters too, so counting everything would make a page of English with one small Japanese line
+     * look Japanese. A kana, a hanzi or a hangul says more than a latin letter, so it counts for three.
+     */
+    private fun ownLetters(script: PageScript, blocks: List<PageBlock>): Int = blocks.sumOf { block ->
+        block.text.sumOf { letter -> weightOf(script, letter) }
+    }
+
+    private fun weightOf(script: PageScript, letter: Char): Int = when (script) {
+        PageScript.LATIN -> if (letter in 'A'..'Z' || letter in 'a'..'z') 1 else 0
+        PageScript.KOREAN -> if (letter in HANGUL) 3 else 0
+        PageScript.CHINESE -> if (letter in HAN) 3 else 0
+        PageScript.JAPANESE -> if (letter in KANA) 3 else if (letter in HAN) 3 else 0
+    }
+
     /** Every block of text on [page], with the box it sits in. */
     suspend fun read(page: Bitmap, script: PageScript): List<PageBlock> {
-        val recognizer = TextRecognition.getClient(options(script))
-        return try {
-            val text = recognizer.process(InputImage.fromBitmap(page, 0)).await()
-            var id = 0
-            text.textBlocks.mapNotNull { block ->
-                val body = block.text.trim()
-                if (body.isEmpty()) return@mapNotNull null
-                val boxes = block.lines.mapNotNull { it.boundingBox }
-                val box = boxes.reduceOrNull { a, b -> Rect(a).apply { union(b) } } ?: return@mapNotNull null
-                val heights = boxes.map { it.height() }.sorted()
-                val letter = if (heights.isEmpty()) 0 else heights[heights.size / 2]
-                PageBlock(id++, body, box, letter)
-            }
-        } finally {
-            recognizer.close()
+        // A recognizer loads its model when it is made, which costs more than reading a band, so it is kept.
+        val recognizer = recognizers.computeIfAbsent(script) { TextRecognition.getClient(options(it)) }
+        val text = recognizer.process(InputImage.fromBitmap(page, 0)).await()
+        var id = 0
+        return text.textBlocks.mapNotNull { block ->
+            val body = block.text.trim()
+            if (body.isEmpty()) return@mapNotNull null
+            val boxes = block.lines.mapNotNull { it.boundingBox }
+            val box = boxes.reduceOrNull { a, b -> Rect(a).apply { union(b) } } ?: return@mapNotNull null
+            val heights = boxes.map { it.height() }.sorted()
+            val letter = if (heights.isEmpty()) 0 else heights[heights.size / 2]
+            PageBlock(id++, body, box, letter)
         }
     }
 

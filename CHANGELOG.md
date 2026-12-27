@@ -62,6 +62,7 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 
 ### Improved
 - Translate faster: the parts of a page are translated together and the next pages are started before they are reached
+- Keep the reading models loaded, so a page is read much sooner after the first one
 - Write the translation in even lines inside the bubble
 - Translate every text on the page, captions, signs and sound effects too, and write it on dark boxes in a readable colour
 - Download the page being read first in online chapters ([@wwww-wwww](https://github.com/wwww-wwww), [@AntsyLich](https://github.com/AntsyLich))
@@ -78,6 +79,9 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 - Remove the "Refresh library covers" advanced setting, since a library update with "Automatically refresh metadata" turned on does the same ([@AntsyLich](https://github.com/AntsyLich))
 
 ### Fixed
+- Fix very small pieces of text being skipped instead of translated
+- Fix a line that the translation left out staying in its original words, by trying the other services for it
+- Fix a chapter in English being taken for Japanese because of one small Japanese line
 - Fix the translated page count going past the number of pages, and a page being translated twice
 - Fix a speech bubble that was cut in pieces keeping some of its original words, by translating it as one sentence
 - Fix extension settings showing duplicate entries after the app is restored from the background ([@AntsyLich](https://github.com/AntsyLich))

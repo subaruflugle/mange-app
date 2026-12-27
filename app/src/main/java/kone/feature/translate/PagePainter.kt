@@ -46,7 +46,7 @@ internal object PagePainter {
         for (block in blocks) {
             val text = lines[block.id]?.trim()?.takeIf { it.isNotEmpty() } ?: continue
             val box = tight(block.box, page)
-            if (box.width() < 8 || box.height() < 8) continue
+            if (box.width() < 4 || box.height() < 4) continue
             val background = dominantOf(surround(page, box))
             val patch = patchOf(page, box)
             canvas.drawBitmap(patch, box.left.toFloat(), box.top.toFloat(), soft)
@@ -56,9 +56,17 @@ internal object PagePainter {
         return painted
     }
 
-    /** The block itself, a little wider for the letters that hang over their box, kept inside the page. */
+    /**
+     * The block itself, a little wider for the letters that hang over their box, and never thinner than a line of
+     * writing needs: a sliver of a block is grown around its middle, so it is still covered and still translated.
+     * Kept inside the page.
+     */
     private fun tight(box: Rect, page: Bitmap): Rect = Rect(box).apply {
         inset(-2, -2)
+        val thin = MIN_BOX - height()
+        if (thin > 0) inset(0, -((thin + 1) / 2))
+        val narrow = MIN_BOX - width()
+        if (narrow > 0) inset(-((narrow + 1) / 2), 0)
         left = max(0, left)
         top = max(0, top)
         right = min(page.width, right)
@@ -149,9 +157,11 @@ internal object PagePainter {
         val paint = TextPaint(Paint.ANTI_ALIAS_FLAG)
         paint.color = if (luma(background) > 140) Color.BLACK else Color.WHITE
         if (typeface != null) paint.typeface = typeface
-        val width = box.width() - PADDING * 2
-        val height = box.height() - PADDING * 2
-        if (width < 10 || height < 10) return false
+        // A small box keeps a small margin, so there is still room left to write in.
+        val padding = (min(box.width(), box.height()) / 6).coerceIn(1, PADDING)
+        val width = box.width() - padding * 2
+        val height = box.height() - padding * 2
+        if (width < 4 || height < 4) return false
         val direction = if (rightToLeft) TextDirectionHeuristics.RTL else TextDirectionHeuristics.FIRSTSTRONG_LTR
 
         // The largest size the box can hold, so the translation fills the room the original words had; it only
@@ -173,7 +183,7 @@ internal object PagePainter {
             layoutOf(text, paint, width, direction, maxLines(height, paint), ellipsize = true)
         }
         canvas.save()
-        canvas.translate(box.left.toFloat() + PADDING, box.top + PADDING + (height - layout.height) / 2f)
+        canvas.translate(box.left.toFloat() + padding, box.top + padding + (height - layout.height) / 2f)
         layout.draw(canvas)
         canvas.restore()
         return true
@@ -212,6 +222,7 @@ internal object PagePainter {
             .build()
 
     private const val PADDING = 5
+    private const val MIN_BOX = 14
     private const val MIN_SIZE = 4f
     private const val MAX_SIZE = 48f
     private const val FEATHER = 1.6f
