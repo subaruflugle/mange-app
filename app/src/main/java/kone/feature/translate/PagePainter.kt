@@ -75,12 +75,7 @@ internal object PagePainter {
         bottom = min(page.height, bottom)
     }
 
-    /**
-     * The block's own colours, row by row: each line of the patch runs from the colour just left of the block to
-     * the colour just right of it. A flat bubble comes out flat, a shaded drawing keeps its shading.
-     */
-
-    /** The colours just outside the box, which are what the box has to be filled with. */
+    // The colours just outside the box, which are what the box has to be filled with.
     private fun fill(colour: Int): Paint = Paint().apply {
         color = colour
         style = Paint.Style.FILL
