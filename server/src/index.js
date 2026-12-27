@@ -189,6 +189,7 @@ export class ProgressStore extends DurableObject {
 		}
 
 		// One provider after another: a spent quota, a refused key or a dead host is a reason to move on, not to fail.
+		const began = Date.now();
 		const trouble = [];
 		for (const name of this.chain()) {
 			const ask = PROVIDERS[name];
@@ -201,6 +202,11 @@ export class ProgressStore extends DurableObject {
 					// so a bubble never keeps the words the page was printed with.
 					const filled = await this.fillGaps(done.translations, lines, lang, source, name);
 					await this.countChapter(who, chapter);
+					const got = filled.filter((t) => t.t).length;
+					console.log(
+						"translate: done " +
+							JSON.stringify({ provider: name, lines: got, of: filled.length, ms: Date.now() - began }),
+					);
 					return json({ ok: true, provider: name, translations: filled });
 				}
 				trouble.push(name + ": nothing usable");
