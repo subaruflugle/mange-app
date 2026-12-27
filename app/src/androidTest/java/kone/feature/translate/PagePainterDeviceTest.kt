@@ -39,6 +39,14 @@ class PagePainterDeviceTest {
         assertEquals("a block of text was left unpainted: $counters", counters.read, counters.painted)
     }
 
+    /** The page a reader sent in, whose two English bubbles the app could not read. */
+    @Test
+    fun aPageFromAChapterComesOutTranslated() = runBlocking {
+        val counters = page("page-real.jpg", "real")
+        assertTrue("the chapter page's text was not found: $counters", counters.read >= 2)
+        assertEquals("a block of text was left unpainted: $counters", counters.read, counters.painted)
+    }
+
     @Test
     fun aBigPageWithSmallWordsComesOutTranslated() = runBlocking {
         val counters = page("page-big.jpg", "big")
