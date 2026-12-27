@@ -56,7 +56,7 @@ internal object PagePainter {
             val patch = patchOf(page, used)
             canvas.drawBitmap(patch, used.left.toFloat(), used.top.toFloat(), soft)
             patch.recycle()
-            if (draw(canvas, text, used, box.height(), background, rightToLeft, typeface)) painted++
+            if (draw(canvas, text, used, background, box.height(), rightToLeft, typeface)) painted++
         }
         return painted
     }
