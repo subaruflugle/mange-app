@@ -78,6 +78,7 @@ import eu.kanade.presentation.reader.ReaderNavigationOverlay
 import eu.kanade.presentation.reader.ReaderNavigationOverlayState
 import eu.kanade.presentation.reader.ReaderPageActionsDialog
 import eu.kanade.presentation.reader.ReaderPageIndicator
+import eu.kanade.presentation.reader.ReaderTranslateOverlay
 import eu.kanade.presentation.reader.ReadingModeSelectDialog
 import eu.kanade.presentation.reader.appbars.ReaderAppBars
 import eu.kanade.presentation.reader.components.ChapterNavigatorType
@@ -105,6 +106,8 @@ import eu.kanade.tachiyomi.ui.reader.viewer.Viewer
 import eu.kanade.tachiyomi.ui.reader.viewer.ViewerEasing
 import eu.kanade.tachiyomi.ui.reader.viewer.ViewerNavigation.Action
 import eu.kanade.tachiyomi.ui.reader.viewer.ViewerNavigation.NavigationRegion
+import eu.kanade.tachiyomi.source.model.Page
+import kone.app.di.appGraph
 import eu.kanade.tachiyomi.ui.webview.WebViewActivity
 import eu.kanade.tachiyomi.util.system.openInBrowser
 import eu.kanade.tachiyomi.util.system.readerBackgroundColor
@@ -296,6 +299,56 @@ class ReaderActivity : BaseActivity() {
                     colorBlendMode = colorOverlayBlendMode,
                 )
 
+                val translateController = remember { applicationContext.appGraph.translationController }
+                val translatePrefs = remember { applicationContext.appGraph.translatePrefs }
+                val communityApi = remember { applicationContext.appGraph.communityApi }
+                val translateButton by translatePrefs.button.collectAsState()
+                val translateOn by translateController.mode.collectAsState()
+                val translateProgress by translateController.progress.collectAsState()
+                val translateMessage by translateController.message.collectAsState()
+                var translateLanguage by remember { mutableStateOf(translateController.language) }
+                val translateScope = rememberCoroutineScope()
+
+                // A page read while translation is on is translated too, so nothing is left in its own language.
+                LaunchedEffect(state.currentPage, translateOn) {
+                    if (!translateOn) return@LaunchedEffect
+                    val page = state.currentChapter?.pages?.getOrNull(state.currentPage - 1) ?: return@LaunchedEffect
+                    translateController.fileFor(page.chapter.chapter.id, page.index) { page.stream?.invoke() }
+                    redrawPage(page)
+                }
+
+                ReaderTranslateOverlay(
+                    visible = translateButton && (communityApi.cachedAdmin || communityApi.cachedPlan.isNotEmpty()),
+                    on = translateOn,
+                    progress = translateProgress,
+                    pages = state.totalPages,
+                    message = translateMessage,
+                    language = translateLanguage,
+                    onToggle = {
+                        val page = state.currentChapter?.pages?.getOrNull(state.currentPage - 1)
+                        if (!translateOn) {
+                            translateController.turnOn()
+                            if (page != null) {
+                                translateScope.launch {
+                                    translateController.fileFor(page.chapter.chapter.id, page.index) {
+                                        page.stream?.invoke()
+                                    }
+                                    redrawPage(page)
+                                }
+                            }
+                        } else {
+                            translateController.turnOff()
+                            if (page != null) redrawPage(page)
+                        }
+                    },
+                    onLanguage = { code ->
+                        translateController.setLanguage(code)
+                        translateLanguage = code
+                        state.currentChapter?.pages?.getOrNull(state.currentPage - 1)?.let { redrawPage(it) }
+                    },
+                    onDismissMessage = { translateController.clearMessage() },
+                )
+
                 if (!state.menuVisible && showPageNumber) {
                     ReaderPageIndicator(
                         currentPage = state.currentPage,
@@ -465,6 +518,16 @@ class ReaderActivity : BaseActivity() {
         viewModel.saveHistory()
         isAutoScrolling = false
         super.onPause()
+    }
+
+    /**
+     * Asks the viewer to draw a page again, which is how a page moves between its own words and the translation.
+     */
+    private fun redrawPage(page: ReaderPage) {
+        if (page.status == Page.State.Ready) {
+            page.status = Page.State.LoadPage
+            page.status = Page.State.Ready
+        }
     }
 
     /**
