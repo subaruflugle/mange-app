@@ -329,6 +329,13 @@ dependencies {
     implementation(libs.apollo)
     implementation(libs.apollo.adapters)
 
+    testOptions {
+        unitTests {
+            // The page test reads the app's own font and a page from the test files
+            isIncludeAndroidResources = true
+        }
+    }
+
     // Tests
     testImplementation(libs.bundles.test)
     testRuntimeOnly(libs.junit.platform.launcher)

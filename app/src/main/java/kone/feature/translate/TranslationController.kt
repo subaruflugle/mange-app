@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Rect
+import android.graphics.Typeface
 import android.util.Log
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
@@ -66,6 +67,11 @@ class TranslationController(
     private var worker: Job? = null
     private var chapterId = 0L
     private var visible = 0
+
+    /** The face the translation is written in: a Naskh that shapes Arabic, Persian and Urdu properly. */
+    private val typeface: Typeface? by lazy {
+        runCatching { Typeface.createFromAsset(context.assets, FACE) }.getOrNull()
+    }
 
     val language: String
         get() = prefs.language.get()
@@ -190,7 +196,13 @@ class TranslationController(
                 val lines = translate(script, blocks)
                 Log.d(TAG, "page $index: translated=${lines.size}/${blocks.size}")
                 if (lines.isEmpty()) return@withContext null
-                PagePainter.paint(page, blocks, lines)
+                PagePainter.paint(
+                    page = page,
+                    blocks = blocks,
+                    lines = lines,
+                    rightToLeft = language in RIGHT_TO_LEFT,
+                    typeface = typeface,
+                )
                 save(page, key)
             } finally {
                 page.recycle()
@@ -226,6 +238,13 @@ class TranslationController(
                     return emptyMap()
                 }
             }
+        }
+        // A line the model left out is asked for on its own, so no bubble keeps its original words.
+        val missing = blocks.filter { it.id !in out }
+        if (missing.isNotEmpty()) {
+            val alone = missing.map { it.copy(text = sentenceOf(it.text, script)) }
+            val again = api.translate(chapterId, language, script, alone)
+            if (again is TranslationApi.Outcome.Done) out.putAll(again.lines)
         }
         return out
     }
@@ -305,6 +324,8 @@ class TranslationController(
 
     private companion object {
         const val TAG = "KoneTranslate"
+        const val FACE = "fonts/noto_naskh_arabic.ttf"
+        val RIGHT_TO_LEFT = setOf("ar", "fa", "ur", "he", "ckb")
         const val MAX_LINES = 60
         const val MAX_WAITING = 12
         const val IDLE_MILLIS = 15_000L

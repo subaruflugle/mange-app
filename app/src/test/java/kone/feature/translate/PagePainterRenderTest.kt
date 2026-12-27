@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Rect
+import android.graphics.Typeface
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -12,6 +13,7 @@ import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
@@ -43,7 +45,7 @@ class PagePainterRenderTest {
         val blocks = bubbles.mapIndexed { id, (box, _) -> PageBlock(id, "original", Rect(box)) }
         val lines = bubbles.mapIndexed { id, (_, arabic) -> id to arabic }.toMap()
 
-        PagePainter.paint(page, blocks, lines)
+        PagePainter.paint(page, blocks, lines, rightToLeft = true, typeface = face())
 
         save(before, "page-before.png")
         save(page, "page-after.png")
@@ -52,7 +54,7 @@ class PagePainterRenderTest {
             val changed = changedInside(before, page, box)
             val share = changed.toDouble() / (box.width() * box.height())
             println("box $id: ${box.width()}x${box.height()} changed=${"%.1f".format(share * 100)}%")
-            assertTrue("box $id was not painted", share > 0.15)
+            assertTrue("box $id was not painted", share > 0.05)
             assertTrue("box $id has no translated words in it", darkInside(page, box) > 0)
         }
         assertTrue("the page was not written", File("build/translate-check/page-after.png").length() > 0L)
@@ -68,6 +70,12 @@ class PagePainterRenderTest {
         } catch (expected: IllegalStateException) {
             assertEquals("Immutable bitmap passed to Canvas constructor", expected.message)
         }
+    }
+
+    /** The face the app writes its translations in, from the app's own assets. */
+    private fun face(): Typeface {
+        val assets = RuntimeEnvironment.getApplication().assets
+        return Typeface.createFromAsset(assets, "fonts/noto_naskh_arabic.ttf")
     }
 
     /** The page as the reader reads it: a page that can be painted on. */

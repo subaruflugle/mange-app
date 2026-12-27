@@ -118,6 +118,7 @@ import kone.app.di.AppGraph
 import kone.app.di.appGraph
 import kone.core.metro.metroGraph
 import kone.feature.community.CommunityRatingDialog
+import kone.feature.translate.TranslationController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -316,10 +317,11 @@ class ReaderActivity : BaseActivity() {
                 LaunchedEffect(state.currentPage, translateOn, state.currentChapter?.chapter?.id) {
                     if (!translateOn) return@LaunchedEffect
                     val chapter = state.currentChapter ?: return@LaunchedEffect
-                    val page = chapter.pages.getOrNull(state.currentPage - 1) ?: return@LaunchedEffect
+                    val page = chapter.pages?.getOrNull(state.currentPage - 1) ?: return@LaunchedEffect
                     translateController.showing(chapter.chapter.id, page.index)
-                    page.stream?.let { stream ->
-                        translateController.request(chapter.chapter.id, page.index) { stream.invoke() }
+                    val stream = page.stream
+                    if (stream != null) {
+                        translateController.request(chapter.chapter.id, page.index) { stream() }
                     }
                 }
 
@@ -328,7 +330,7 @@ class ReaderActivity : BaseActivity() {
                     translateController.done.collect { index ->
                         if (!translateController.mode.value) return@collect
                         val chapter = viewModel.state.value.currentChapter ?: return@collect
-                        val page = chapter.pages.getOrNull(viewModel.state.value.currentPage - 1)
+                        val page = chapter.pages?.getOrNull(viewModel.state.value.currentPage - 1)
                             ?: return@collect
                         if (page.index == index) redrawPage(page)
                     }
@@ -539,7 +541,8 @@ class ReaderActivity : BaseActivity() {
     /** The page in view, which is the one translation starts from. */
     private fun TranslationController.ask(page: ReaderPage) {
         showing(page.chapter.chapter.id, page.index)
-        page.stream?.let { stream -> request(page.chapter.chapter.id, page.index) { stream.invoke() } }
+        val stream = page.stream
+        if (stream != null) request(page.chapter.chapter.id, page.index) { stream() }
     }
 
     /**

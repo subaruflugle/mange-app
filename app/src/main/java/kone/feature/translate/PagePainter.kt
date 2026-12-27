@@ -7,11 +7,12 @@ import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.Shader
+import android.graphics.Typeface
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextDirectionHeuristics
 import android.text.TextPaint
-import kotlin.math.abs
+import android.text.TextUtils
 import kotlin.math.max
 import kotlin.math.min
 
@@ -24,7 +25,17 @@ import kotlin.math.min
  */
 internal object PagePainter {
 
-    fun paint(page: Bitmap, blocks: List<PageBlock>, lines: Map<Int, String>) {
+    /**
+     * Paints [page] with [lines], each where its own block was. [rightToLeft] lays the words out the way Arabic,
+     * Persian and Urdu are read, and [typeface] is the face they are written in.
+     */
+    fun paint(
+        page: Bitmap,
+        blocks: List<PageBlock>,
+        lines: Map<Int, String>,
+        rightToLeft: Boolean = false,
+        typeface: Typeface? = null,
+    ) {
         val canvas = Canvas(page)
         val fill = Paint(Paint.ANTI_ALIAS_FLAG)
         for (block in blocks) {
@@ -48,7 +59,7 @@ internal object PagePainter {
                 )
                 canvas.drawRect(box.left.toFloat(), box.top.toFloat(), box.right.toFloat(), box.bottom.toFloat(), fill)
             }
-            draw(canvas, text, box, fill.color)
+            draw(canvas, text, box, fill.color, rightToLeft, typeface)
         }
     }
 
@@ -121,38 +132,66 @@ internal object PagePainter {
     private fun luma(colour: Int): Int =
         (Color.red(colour) * 299 + Color.green(colour) * 587 + Color.blue(colour) * 114) / 1000
 
-    /** The translation, at the largest size that still fits the space the original had. */
-    private fun draw(canvas: Canvas, text: String, box: Rect, background: Int) {
+    /**
+     * The translation, at the largest size that still fits the space the original had. A line too long for the box
+     * is written smaller and over more lines, and a line too long even then is cut with an ellipsis rather than
+     * written outside the box it belongs to.
+     */
+    private fun draw(
+        canvas: Canvas,
+        text: String,
+        box: Rect,
+        background: Int,
+        rightToLeft: Boolean,
+        typeface: Typeface?,
+    ) {
         val paint = TextPaint(Paint.ANTI_ALIAS_FLAG)
         paint.color = if (luma(background) > 140) Color.BLACK else Color.WHITE
         paint.textAlign = Paint.Align.CENTER
+        if (typeface != null) paint.typeface = typeface
         val width = box.width() - PADDING * 2
         val height = box.height() - PADDING * 2
         if (width < 10 || height < 10) return
+        val direction = if (rightToLeft) TextDirectionHeuristics.RTL else TextDirectionHeuristics.FIRSTSTRONG_LTR
 
         var size = min(height.toFloat(), 42f)
         var layout: StaticLayout? = null
-        while (size >= 7f) {
+        while (size >= MIN_SIZE) {
             paint.textSize = size
-            val candidate = StaticLayout.Builder.obtain(text, 0, text.length, paint, width)
-                .setAlignment(Layout.Alignment.ALIGN_CENTER)
-                .setIncludePad(false)
-                .setTextDirection(TextDirectionHeuristics.FIRSTSTRONG_LTR)
-                .build()
+            val candidate = layoutOf(text, paint, width, direction)
             if (candidate.height <= height) {
                 layout = candidate
                 break
             }
             size -= 1f
         }
-        val ready = layout ?: return
+        val ready = layout ?: run {
+            paint.textSize = MIN_SIZE
+            val metrics = paint.fontMetrics
+            val fits = max(1, (height / (metrics.bottom - metrics.top)).toInt())
+            layoutOf(text, paint, width, direction, fits)
+        }
         canvas.save()
         canvas.translate(box.left.toFloat() + PADDING, box.top + (height - ready.height) / 2f)
         ready.draw(canvas)
         canvas.restore()
     }
 
-    private fun nearby(a: Int, b: Int): Boolean = abs(a - b) < 24
+    private fun layoutOf(
+        text: String,
+        paint: TextPaint,
+        width: Int,
+        direction: TextDirectionHeuristics,
+        maxLines: Int = Int.MAX_VALUE,
+    ): StaticLayout =
+        StaticLayout.Builder.obtain(text, 0, text.length, paint, width)
+            .setAlignment(Layout.Alignment.ALIGN_CENTER)
+            .setIncludePad(false)
+            .setTextDirection(direction)
+            .setMaxLines(maxLines)
+            .setEllipsize(if (maxLines == Int.MAX_VALUE) null else TextUtils.TruncateAt.END)
+            .build()
 
     private const val PADDING = 4
+    private const val MIN_SIZE = 7f
 }
