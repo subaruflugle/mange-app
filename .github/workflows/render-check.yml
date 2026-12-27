@@ -40,7 +40,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       - name: Draw the page
-        uses: reactivecircus/android-emulator-runner@e89f39f1abbbd05b1113a29df138b63d24cb6175 # v2.37.0
+        uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
           arch: x86_64
