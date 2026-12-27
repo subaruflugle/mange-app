@@ -57,6 +57,41 @@ internal object PageOcr {
         }
     }
 
+    /**
+     * Every block of text on [page], read with each of [scripts] and merged into one list in reading order, so a
+     * page that mixes scripts - a translation note, a sound effect in latin letters - is read whole.
+     */
+    suspend fun readAll(page: Bitmap, scripts: List<PageScript>): List<PageBlock> {
+        val found = ArrayList<PageBlock>()
+        for (script in scripts) {
+            for (block in read(page, script)) {
+                val at = found.indexOfFirst { overlaps(it.box, block.box) }
+                if (at < 0) {
+                    found.add(PageBlock(found.size, block.text, Rect(block.box)))
+                } else {
+                    val kept = found[at]
+                    val box = Rect(kept.box).apply { union(block.box) }
+                    val text = if (block.text.length > kept.text.length) block.text else kept.text
+                    found[at] = PageBlock(kept.id, text, box)
+                }
+            }
+        }
+        return found.sortedWith(compareBy({ it.box.top }, { it.box.left }))
+            .mapIndexed { id, block -> block.copy(id = id) }
+    }
+
+    /** Whether two boxes are the same piece of text found twice, rather than two pieces of text. */
+    private fun overlaps(a: Rect, b: Rect): Boolean {
+        val left = maxOf(a.left, b.left)
+        val top = maxOf(a.top, b.top)
+        val right = minOf(a.right, b.right)
+        val bottom = minOf(a.bottom, b.bottom)
+        if (right <= left || bottom <= top) return false
+        val shared = (right - left).toLong() * (bottom - top)
+        val smaller = minOf(a.width().toLong() * a.height(), b.width().toLong() * b.height()).coerceAtLeast(1)
+        return shared * 100 / smaller >= 50
+    }
+
     private fun options(script: PageScript): TextRecognizerOptionsInterface = when (script) {
         PageScript.LATIN -> TextRecognizerOptions.DEFAULT_OPTIONS
         PageScript.JAPANESE -> JapaneseTextRecognizerOptions.Builder().build()

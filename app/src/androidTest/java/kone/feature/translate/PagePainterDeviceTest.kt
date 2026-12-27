@@ -2,58 +2,82 @@ package kone.feature.translate
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Color
-import android.graphics.Rect
 import android.graphics.Typeface
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 
 /**
- * A page of a chapter, painted on the phone itself by the reader's own painter, and kept as a picture.
+ * A page of a chapter, read and painted on the phone itself by the reader's own code, and kept as a picture.
  *
- * The page is a real page image and the boxes are the ones a reader finds on it: four speech bubbles. The test
- * checks what a reader checks - every bubble was painted, and the translation is inside it - and it leaves the two
- * pictures in the app's files directory so a person can look at them.
+ * The page is a real page image with four speech bubbles on it. The text on it is found by the same reader the
+ * app uses, and the translation is written with the app's own painter and its own font; the words are fixed here
+ * because the test machine has no account to translate with. What it reports is what a reader would want to
+ * know: how much text was found, how much was written back, how long it took, and a picture to look at.
  */
 @RunWith(AndroidJUnit4::class)
 class PagePainterDeviceTest {
 
-    /** The four bubbles on the page, and what the page says in each of them once it is translated. */
-    private val bubbles = listOf(
-        Rect(95, 85, 395, 185) to "إزاي جيت كل الطريق ده لوحدك؟",
-        Rect(505, 275, 825, 375) to "مكانش قدامي حل تاني، الكوبري كان اتقطع.",
-        Rect(115, 525, 415, 635) to "ارتاح الليلة، هنمشي الفجر.",
-        Rect(495, 725, 815, 825) to "شكراً ليك، مش هنسى ده.",
+    private val arabic = listOf(
+        "إزاي جيت كل الطريق ده لوحدك؟",
+        "مكانش قدامي حل تاني، الكوبري كان اتقطع.",
+        "ارتاح الليلة، هنمشي الفجر.",
+        "شكراً ليك، مش هنسى ده.",
+        "استنى، فيه حاجة مش طبيعية.",
+        "مش وقته دلوقتي، لازم نمشي.",
     )
 
     @Test
-    fun aPageComesOutTranslated() {
+    fun aPageComesOutTranslated() = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val app = instrumentation.targetContext
         val bytes = instrumentation.context.assets.open("page.jpg").use { it.readBytes() }
-
         val page = decode(bytes)
-        val before = page.copy(Bitmap.Config.ARGB_8888, false)
-        val blocks = bubbles.mapIndexed { id, (box, _) -> PageBlock(id, "original", Rect(box)) }
-        val lines = bubbles.mapIndexed { id, (_, arabic) -> id to arabic }.toMap()
         val face = Typeface.createFromAsset(app.assets, "fonts/noto_naskh_arabic.ttf")
 
-        PagePainter.paint(page, blocks, lines, rightToLeft = true, typeface = face)
+        val started = System.currentTimeMillis()
+        val script = PageOcr.script(page)
+        val scripts = if (script == PageScript.LATIN) listOf(script) else listOf(script, PageScript.LATIN)
+        val blocks = PageOcr.readAll(page, scripts)
+        val ocrMs = System.currentTimeMillis() - started
+
+        val before = page.copy(Bitmap.Config.ARGB_8888, false)
+        val lines = blocks.mapIndexed { i, block -> block.id to arabic[i % arabic.size] }.toMap()
+        val paintStarted = System.currentTimeMillis()
+        val painted = PagePainter.paint(page, blocks, lines, rightToLeft = true, typeface = face)
+        val paintMs = System.currentTimeMillis() - paintStarted
 
         val out = File(app.getExternalFilesDir(null), "translate-check").apply { mkdirs() }
         save(before, File(out, "page-before.png"))
         save(page, File(out, "page-after.png"))
 
-        bubbles.forEachIndexed { id, (box, _) ->
-            val share = changedInside(before, page, box).toDouble() / (box.width() * box.height())
-            println("box $id: changed=${"%.1f".format(share * 100)}%")
-            assertTrue("box $id was not painted", share > 0.05)
-            assertTrue("box $id has no translated words", darkInside(page, box) > 0)
+        // a chapter of twenty pages, read and painted the same way, so the time of one chapter is known
+        val chapterStarted = System.currentTimeMillis()
+        repeat(20) {
+            val copy = decode(bytes)
+            val more = PageOcr.readAll(copy, scripts)
+            PagePainter.paint(copy, more, more.mapIndexed { i, b -> b.id to arabic[i % arabic.size] }.toMap(), true, face)
+            copy.recycle()
         }
+        val chapterMs = System.currentTimeMillis() - chapterStarted
+
+        val counters = buildString {
+            appendLine("script=$script")
+            appendLine("read=${blocks.size} translated=${lines.size} painted=$painted failed=${blocks.size - painted}")
+            appendLine("ocrMs=$ocrMs paintMs=$paintMs pageMs=${ocrMs + paintMs}")
+            appendLine("chapter20Ms=$chapterMs")
+            blocks.forEach { appendLine("box ${it.id} ${it.box} ${it.text.replace("\n", " ").take(48)}") }
+        }
+        File(out, "counters.txt").writeText(counters)
+        println(counters)
+
+        assertTrue("the page's text was not found", blocks.size >= 4)
+        assertEquals("a box of text was left unpainted", blocks.size, painted)
     }
 
     private fun decode(bytes: ByteArray): Bitmap {
@@ -62,28 +86,6 @@ class PagePainterDeviceTest {
             inMutable = true
         }
         return checkNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options))
-    }
-
-    private fun changedInside(a: Bitmap, b: Bitmap, box: Rect): Int {
-        var changed = 0
-        for (x in box.left until box.right) {
-            for (y in box.top until box.bottom) {
-                if (a.getPixel(x, y) != b.getPixel(x, y)) changed++
-            }
-        }
-        return changed
-    }
-
-    private fun darkInside(page: Bitmap, box: Rect): Int {
-        var dark = 0
-        for (x in box.left until box.right) {
-            for (y in box.top until box.bottom) {
-                val c = page.getPixel(x, y)
-                val luma = (Color.red(c) * 299 + Color.green(c) * 587 + Color.blue(c) * 114) / 1000
-                if (luma < 110) dark++
-            }
-        }
-        return dark
     }
 
     private fun save(page: Bitmap, file: File) {

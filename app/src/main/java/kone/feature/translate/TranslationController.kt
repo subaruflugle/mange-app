@@ -64,9 +64,11 @@ class TranslationController(
     private val scripts = mutableMapOf<Long, PageScript>()
     private val guard = Any()
     private val tick = Channel<Unit>(Channel.CONFLATED)
-    private var worker: Job? = null
+    private val workers = ArrayList<Job>()
     private var chapterId = 0L
     private var visible = 0
+    private var finished = 0
+    private var total = 0
 
     /** The face the translation is written in: a Naskh that shapes Arabic, Persian and Urdu properly. */
     private val typeface: Typeface? by lazy {
@@ -100,12 +102,16 @@ class TranslationController(
     }
 
     /** The page on screen: it goes first, and the pages around it follow in the order they are read. */
-    fun showing(chapter: Long, index: Int) {
+    fun showing(chapter: Long, index: Int, pages: Int = 0) {
         if (chapter != chapterId) {
             chapterId = chapter
             stop()
-            synchronized(guard) { waiting.clear() }
+            synchronized(guard) {
+                waiting.clear()
+                finished = 0
+            }
         }
+        if (pages > 0) total = pages
         visible = index
         tick.trySend(Unit)
     }
@@ -141,34 +147,43 @@ class TranslationController(
     private fun keyOf(chapterId: Long, index: Int): String = "$chapterId-$index-$language"
 
     private fun start() {
-        if (worker?.isActive == true) return
-        worker = scope.launch { work() }
+        if (workers.any { it.isActive }) return
+        workers.clear()
+        repeat(WORKERS) { workers.add(scope.launch { work() }) }
     }
 
     private fun stop() {
-        worker?.cancel()
-        worker = null
+        workers.forEach { it.cancel() }
+        workers.clear()
     }
 
-    /** One page at a time, the one on screen first and then the nearest one to it. */
+    /**
+     * The pages, a few at a time, the one on screen first and then the nearest one to it. The count the reader
+     * shows is the pages that are finished, so it only goes up.
+     */
     private suspend fun work() {
         while (_mode.value) {
             val next = pick()
             if (next == null) {
                 val woken = withTimeoutOrNull(IDLE_MILLIS) { tick.receive() }
-                if (woken == null) return
+                if (woken == null) {
+                    if (synchronized(guard) { waiting.isEmpty() }) _progress.value = null
+                    return
+                }
                 continue
             }
             val stream = synchronized(guard) { waiting.remove(next) } ?: continue
-            _progress.value = Progress(next + 1, 0)
             val file = runCatching { build(next, stream, keyOf(chapterId, next)) }
                 .onFailure {
                     Log.e(TAG, "page $next could not be translated", it)
                     _message.value = Message.Failed
                 }
                 .getOrNull()
-            _progress.value = null
-            if (file != null) _done.emit(next)
+            if (file != null) {
+                val done = synchronized(guard) { ++finished }
+                _progress.value = Progress(done, total)
+                _done.emit(next)
+            }
         }
     }
 
@@ -195,7 +210,10 @@ class TranslationController(
                     return@withContext null
                 }
                 val lines = translate(script, blocks)
-                Log.d(TAG, "page $index: translated=${lines.size}/${blocks.size}")
+                Log.d(
+                    TAG,
+                    "page $index: read=${blocks.size} translated=${lines.size} failed=${blocks.size - lines.size}",
+                )
                 if (lines.isEmpty()) return@withContext null
                 PagePainter.paint(
                     page = page,
@@ -258,6 +276,8 @@ class TranslationController(
 
     /** The whole page, band by band, so a strip as tall as it likes is read without holding it all at once. */
     private suspend fun readAll(page: Bitmap, script: PageScript): List<PageBlock> {
+        // The chapter's own script, and latin as well: a page can carry both, and a box found twice is merged.
+        val scripts = if (script == PageScript.LATIN) listOf(script) else listOf(script, PageScript.LATIN)
         val found = ArrayList<PageBlock>()
         var top = 0
         while (top < page.height) {
@@ -265,7 +285,7 @@ class TranslationController(
             val band = runCatching { Bitmap.createBitmap(page, 0, top, page.width, height) }.getOrNull()
                 ?: return found
             try {
-                for (block in PageOcr.read(band, script)) {
+                for (block in PageOcr.readAll(band, scripts)) {
                     val box = Rect(block.box).apply { offset(0, top) }
                     // The bands overlap so a line is never cut in two; the same line is only kept once.
                     if (found.none { it.box.contains(box.centerX(), box.centerY()) }) {
@@ -329,6 +349,7 @@ class TranslationController(
         val RIGHT_TO_LEFT = setOf("ar", "fa", "ur", "he", "ckb")
         const val MAX_LINES = 60
         const val MAX_WAITING = 12
+        const val WORKERS = 3
         const val IDLE_MILLIS = 15_000L
         const val BAND = 1600
         const val OVERLAP = 120

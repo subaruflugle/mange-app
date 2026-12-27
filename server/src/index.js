@@ -39,7 +39,7 @@ const MYMEMORY_LINE_MAX = 480; // its own ceiling is 500 characters per request
 // shows as well, so the app and the server say the same thing.
 const TRANSLATE_CHAPTERS = 5;
 const TRANSLATE_SYSTEM =
-	"You translate the dialogue of manga, manhwa and manhua pages. You are given the lines of one page in the page's original language, in reading order, as JSON: [{\"id\":1,\"text\":\"...\"}]. Translate every line into the target language. Keep the speaker's tone and register, keep character names and honorifics as they are, never merge two lines into one and never split one line, and add nothing of your own. Write only in the target language's own script, never mixing in the original language's characters. Answer with JSON only and no other text: [{\"id\":1,\"t\":\"...\"}] with the same ids you were given.";
+	"You translate the dialogue of manga, manhwa and manhua pages. You are given the lines of one page in the page's original language, in reading order, as JSON: [{\"id\":1,\"text\":\"...\"}]. Translate every line into the target language the way a published manga reads: natural, short sentences that fit in a speech bubble, never word for word, no dialect and no explanation. Keep character names, place names and honorifics as they are, written in the target language's script. Never merge two lines into one and never split one line, and add nothing of your own. If a line is too broken to read, answer with an empty string for that id instead of guessing. Write only in the target language's own script, never mixing in the original language's characters. Answer with JSON only and no other text: [{\"id\":1,\"t\":\"...\"}] with the same ids you were given.";
 
 export default {
 	async fetch(request, env) {

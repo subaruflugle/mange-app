@@ -318,7 +318,7 @@ class ReaderActivity : BaseActivity() {
                     if (!translateOn) return@LaunchedEffect
                     val chapter = state.currentChapter ?: return@LaunchedEffect
                     val page = chapter.pages?.getOrNull(state.currentPage - 1) ?: return@LaunchedEffect
-                    translateController.showing(chapter.chapter.id, page.index)
+                    translateController.showing(chapter.chapter.id, page.index, state.totalPages)
                     val stream = page.stream
                     if (stream != null) {
                         translateController.request(chapter.chapter.id, page.index) { stream() }
