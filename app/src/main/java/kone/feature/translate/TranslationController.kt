@@ -203,7 +203,7 @@ class TranslationController(
             var page = decode(bytes, shrink = true) ?: return@withContext null
             try {
                 val script = scripts[chapterId] ?: PageOcr.script(page).also { scripts[chapterId] = it }
-                var blocks = readAll(page, script)
+                var blocks = readAll(page, scriptsFor(script))
                 Log.d(
                     TAG,
                     "page $index: script=$script blocks=${blocks.size} size=${page.width}x${page.height}",
@@ -214,7 +214,7 @@ class TranslationController(
                     if (full != null) {
                         page.recycle()
                         page = full
-                        blocks = readAll(page, script)
+                        blocks = readAll(page, scriptsFor(script))
                         Log.d(TAG, "page $index: read again at ${page.width}x${page.height}, blocks=${blocks.size}")
                     }
                 }
@@ -293,9 +293,11 @@ class TranslationController(
     }
 
     /** The whole page, band by band, so a strip as tall as it likes is read without holding it all at once. */
-    private suspend fun readAll(page: Bitmap, script: PageScript): List<PageBlock> {
-        // The chapter's own script, and latin as well: a page can carry both, and a box found twice is merged.
-        val scripts = if (script == PageScript.LATIN) listOf(script) else listOf(script, PageScript.LATIN)
+    /** The chapter's own script, and latin as well: a page can carry both, and a box found twice is merged. */
+    private fun scriptsFor(script: PageScript): List<PageScript> =
+        if (script == PageScript.LATIN) listOf(script) else listOf(script, PageScript.LATIN)
+
+    private suspend fun readAll(page: Bitmap, scripts: List<PageScript>): List<PageBlock> {
         val found = ArrayList<PageBlock>()
         var top = 0
         while (top < page.height) {
@@ -307,7 +309,7 @@ class TranslationController(
                     val box = Rect(block.box).apply { offset(0, top) }
                     // The bands overlap so a line is never cut in two; the same line is only kept once.
                     if (found.none { it.box.contains(box.centerX(), box.centerY()) }) {
-                        found.add(PageBlock(found.size, block.text, box))
+                        found.add(PageBlock(found.size, block.text, box, block.lineHeight))
                     }
                 }
             } finally {
