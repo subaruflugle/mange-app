@@ -31,9 +31,6 @@ const PROVIDERS = {
 	cf: (store, lines, lang, source) => store.viaCloudflare(lines, lang, source),
 	gemini: (store, lines, lang, source) => store.viaGemini(lines, lang, source),
 	groq: (store, lines, lang, source) => store.viaGroq(lines, lang, source),
-	mistral: (store, lines, lang, source) => store.viaMistral(lines, lang, source),
-	openrouter: (store, lines, lang, source) => store.viaOpenRouter(lines, lang, source),
-	huggingface: (store, lines, lang, source) => store.viaHuggingFace(lines, lang, source),
 	mymemory: (store, lines, lang, source) => store.viaMyMemory(lines, lang, source),
 	gtx: (store, lines, lang, source) => store.viaGtx(lines, lang, source),
 };
@@ -199,7 +196,7 @@ export class ProgressStore extends DurableObject {
 	// The order the page is offered to: Cloudflare first because it reads the whole page at once, then the free
 	// spares. A provider is only in the chain when the server holds what it needs.
 	chain() {
-		return ["cf", "gemini", "groq", "mistral", "openrouter", "huggingface", "mymemory", "gtx"];
+		return ["cf", "gemini", "groq", "mymemory", "gtx"];
 	}
 
 	// One page, once, for today. Kept per account so a new day starts fresh.
@@ -288,35 +285,6 @@ export class ProgressStore extends DurableObject {
 			"https://api.groq.com/openai/v1/chat/completions",
 			String(this.env.GROQ_KEY || "").trim(),
 			String(this.env.GROQ_MODEL || "openai/gpt-oss-120b").trim(),
-			lines, lang, source,
-		);
-	}
-
-	async viaMistral(lines, lang, source) {
-		return this.viaOpenAi(
-			"https://api.mistral.ai/v1/chat/completions",
-			String(this.env.MISTRAL_KEY || "").trim(),
-			String(this.env.MISTRAL_MODEL || "mistral-small-latest").trim(),
-			lines, lang, source,
-		);
-	}
-
-	// OpenRouter's free models are picked by name, and the name belongs to the server's settings, not the code.
-	async viaOpenRouter(lines, lang, source) {
-		return this.viaOpenAi(
-			"https://openrouter.ai/api/v1/chat/completions",
-			String(this.env.OPENROUTER_KEY || "").trim(),
-			String(this.env.OPENROUTER_MODEL || "").trim(),
-			lines, lang, source,
-		);
-	}
-
-	// Hugging Face answers on the same OpenAI shape through its router; the model is the server's choice.
-	async viaHuggingFace(lines, lang, source) {
-		return this.viaOpenAi(
-			"https://router.huggingface.co/v1/chat/completions",
-			String(this.env.HF_KEY || "").trim(),
-			String(this.env.HF_MODEL || "").trim(),
 			lines, lang, source,
 		);
 	}
