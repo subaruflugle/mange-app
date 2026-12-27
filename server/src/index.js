@@ -30,6 +30,10 @@ const TRANSLATE_TIMEOUT = 25000; // a provider that has not answered by then is 
 const PROVIDERS = {
 	cf: (store, lines, lang, source) => store.viaCloudflare(lines, lang, source),
 	gemini: (store, lines, lang, source) => store.viaGemini(lines, lang, source),
+	groq: (store, lines, lang, source) => store.viaGroq(lines, lang, source),
+	mistral: (store, lines, lang, source) => store.viaMistral(lines, lang, source),
+	openrouter: (store, lines, lang, source) => store.viaOpenRouter(lines, lang, source),
+	huggingface: (store, lines, lang, source) => store.viaHuggingFace(lines, lang, source),
 	mymemory: (store, lines, lang, source) => store.viaMyMemory(lines, lang, source),
 	gtx: (store, lines, lang, source) => store.viaGtx(lines, lang, source),
 };
@@ -195,7 +199,7 @@ export class ProgressStore extends DurableObject {
 	// The order the page is offered to: Cloudflare first because it reads the whole page at once, then the free
 	// spares. A provider is only in the chain when the server holds what it needs.
 	chain() {
-		return ["cf", "gemini", "mymemory", "gtx"];
+		return ["cf", "gemini", "groq", "mistral", "openrouter", "huggingface", "mymemory", "gtx"];
 	}
 
 	// One page, once, for today. Kept per account so a new day starts fresh.
@@ -254,6 +258,67 @@ export class ProgressStore extends DurableObject {
 		const j = await answer.json().catch(() => ({}));
 		const text = (j?.candidates?.[0]?.content?.parts || []).map((part) => String(part?.text || "")).join("");
 		return { translations: readTranslations(text, lines) };
+	}
+
+	// The services that speak OpenAI's chat shape: the page goes in the question and the answer is JSON. One
+	// helper, four keys: a provider with no key is passed over, and one whose model is not set is passed over too.
+	async viaOpenAi(url, key, model, lines, lang, source) {
+		if (!key) throw new Error("no key");
+		if (!model) throw new Error("no model");
+		const question = "source language: " + source + "\ntarget language: " + lang + "\n" + JSON.stringify(lines);
+		const answer = await fetch(url, {
+			method: "POST",
+			headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
+			body: JSON.stringify({
+				model,
+				messages: [{ role: "system", content: TRANSLATE_SYSTEM }, { role: "user", content: question }],
+				temperature: 0.2,
+				max_tokens: TRANSLATE_MAX_TOKENS,
+			}),
+			signal: AbortSignal.timeout(TRANSLATE_TIMEOUT),
+		});
+		if (!answer.ok) throw new Error("HTTP " + answer.status);
+		const j = await answer.json().catch(() => ({}));
+		const text = String(j?.choices?.[0]?.message?.content || "");
+		return { translations: readTranslations(text, lines) };
+	}
+
+	async viaGroq(lines, lang, source) {
+		return this.viaOpenAi(
+			"https://api.groq.com/openai/v1/chat/completions",
+			String(this.env.GROQ_KEY || "").trim(),
+			String(this.env.GROQ_MODEL || "llama-3.3-70b-versatile").trim(),
+			lines, lang, source,
+		);
+	}
+
+	async viaMistral(lines, lang, source) {
+		return this.viaOpenAi(
+			"https://api.mistral.ai/v1/chat/completions",
+			String(this.env.MISTRAL_KEY || "").trim(),
+			String(this.env.MISTRAL_MODEL || "mistral-small-latest").trim(),
+			lines, lang, source,
+		);
+	}
+
+	// OpenRouter's free models are picked by name, and the name belongs to the server's settings, not the code.
+	async viaOpenRouter(lines, lang, source) {
+		return this.viaOpenAi(
+			"https://openrouter.ai/api/v1/chat/completions",
+			String(this.env.OPENROUTER_KEY || "").trim(),
+			String(this.env.OPENROUTER_MODEL || "").trim(),
+			lines, lang, source,
+		);
+	}
+
+	// Hugging Face answers on the same OpenAI shape through its router; the model is the server's choice.
+	async viaHuggingFace(lines, lang, source) {
+		return this.viaOpenAi(
+			"https://router.huggingface.co/v1/chat/completions",
+			String(this.env.HF_KEY || "").trim(),
+			String(this.env.HF_MODEL || "").trim(),
+			lines, lang, source,
+		);
 	}
 
 	// MyMemory takes one short line per request and needs the source language spelled as a pair. The address in
