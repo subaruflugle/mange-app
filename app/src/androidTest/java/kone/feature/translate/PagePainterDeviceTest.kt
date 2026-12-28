@@ -176,7 +176,7 @@ class PagePainterDeviceTest {
             val letters = block.text.count { it.isLetter() }
             val mine = block.text.count { it in '\u0600'..'\u06FF' }
             letters > 0 && mine * 10 < letters * 4 &&
-                writtenBoxes.none { it.contains(block.box.centerX(), block.box.centerY()) }
+                writtenBoxes.none { Rect.intersects(it, block.box) }
         }.mapIndexed { i, block -> block.copy(id = i) }.let { BubbleMerge.merge(it, script) }
         var again = leftovers(PageOcr.readAll(page, scripts))
         if (again.isEmpty() && page.width < 1600) {
