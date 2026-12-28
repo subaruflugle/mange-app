@@ -36,6 +36,12 @@ const GROQ_MODEL_AGAIN = "qwen/qwen3.8-27b";
 const QUIET_MILLIS = 60000; // how long a service that is out of quota is left alone
 let GEMINI_QUIET_UNTIL = 0;
 const TRANSLATE_TIMEOUT = 25000; // a provider that has not answered by then is passed over
+const DOWN_SPENT = 3 * 60000; // a service out of quota is not asked again for this long
+const DOWN_DEAD = 30 * 60000; // a service that refuses its key or has no credit is left alone for this long
+const DOWN_SLOW = 60000; // a service that failed or did not answer in time
+// The Cloudflare models and mo-ai draw on one account's quota: when one is spent, they all are.
+const CLOUDFLARE_GROUP = ["cf", "cfagain", "cfscout", "cfglm", "moai"];
+const DOWN_UNTIL = {};
 // One adapter per translation service. Adding another is one entry here and one method on the store; the order
 // the chain asks them in lives in chain(), and a provider whose key is missing is never asked.
 const PROVIDERS = {
@@ -195,8 +201,14 @@ export class ProgressStore extends DurableObject {
 		if (blocks.length > TRANSLATE_MAX_LINES) throw new HttpError(413, "Too many lines");
 
 		const lines = blocks
-			.map((b, i) => ({ id: Number(b?.id) || i + 1, text: String(b?.text ?? "").trim().slice(0, 600) }))
+			.map((b, i) => ({ id: Number.isInteger(b?.id) ? b.id : i + 1, text: String(b?.text ?? "").trim().slice(0, 600) }))
 			.filter((l) => l.text.length > 0);
+		// Two lines with the same number would share one answer, and one bubble would get the other's words.
+		const used = new Set();
+		for (const l of lines) {
+			while (used.has(l.id)) l.id += 1000;
+			used.add(l.id);
+		}
 		console.log("translate: asked", JSON.stringify({ lang, source, blocks: blocks.length, lines: lines.length }));
 		if (lines.length === 0) throw new HttpError(400, "Nothing to translate");
 
@@ -220,6 +232,7 @@ export class ProgressStore extends DurableObject {
 			try {
 				const done = await ask(this, lines, lang, source);
 				if (done && done.translations.some((t) => t.t)) {
+					this.noteUp(name);
 					if (trouble.length) console.log("translate: fell back", JSON.stringify({ provider: name, trouble }));
 					// A long answer is sometimes cut short: the lines it left empty are asked for on their own,
 					// so a bubble never keeps the words the page was printed with.
@@ -235,6 +248,7 @@ export class ProgressStore extends DurableObject {
 				trouble.push(name + ": nothing usable");
 			} catch (e) {
 				trouble.push(name + ": " + (e?.message || "failed"));
+				this.noteDown(name, e?.message);
 			}
 		}
 		console.log("translate: no provider answered", JSON.stringify({ lang, source, lines: lines.length, trouble }));
@@ -244,6 +258,33 @@ export class ProgressStore extends DurableObject {
 	// The order the page is offered to: Cloudflare first because it reads the whole page at once, then the free
 	// spares. A provider is only in the chain when the server holds what it needs.
 	chain() {
+		return this.alive(this.fullChain());
+	}
+
+	// The services that are worth asking now. A service that was out of quota a moment ago is skipped, so a page is
+	// not held up by fourteen refusals in a row; when every one of them is down they are all asked again.
+	alive(names) {
+		const now = Date.now();
+		const up = names.filter((name) => !(DOWN_UNTIL[name] > now));
+		return up.length ? up : names;
+	}
+
+	noteDown(name, why) {
+		const text = String(why || "");
+		let wait = DOWN_SLOW;
+		if (/no key|no token|no source/i.test(text)) return;
+		if (/\b(401|402|403)\b|no credit|no model/i.test(text)) wait = DOWN_DEAD;
+		else if (/\b429\b|quota|rate/i.test(text)) wait = DOWN_SPENT;
+		// Every model on the Cloudflare account answers through the same quota, which reaches us as a bare 502.
+		const group = CLOUDFLARE_GROUP.includes(name) && wait !== DOWN_DEAD ? CLOUDFLARE_GROUP : [name];
+		for (const member of group) DOWN_UNTIL[member] = Date.now() + wait;
+	}
+
+	noteUp(name) {
+		delete DOWN_UNTIL[name];
+	}
+
+	fullChain() {
 		return [
 			"cf",
 			"cfagain",
