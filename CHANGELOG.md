@@ -80,6 +80,7 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 - Remove the "Refresh library covers" advanced setting, since a library update with "Automatically refresh metadata" turned on does the same ([@AntsyLich](https://github.com/AntsyLich))
 
 ### Fixed
+- Fix the translation skipping text that is not inside a speech bubble, such as captions, signs and narration over the art
 - Fix a translation landing in the bubble below the one it belongs to, while the bubble it was read from kept its original words
 - Fix the words of a bubble left beside its translation when the bubble was read in more than one piece
 - Fix a translation being written over the edge of another one, and writing that wandered into a neighbouring bubble

@@ -45,10 +45,9 @@ internal object PagePainter {
             val box = tight(block.box, page)
             if (box.width() < 4 || box.height() < 4) continue
             // The room the words may use: the bubble itself when the artwork shows where it ends, and never far
-            // from the block, so the words stay in the bubble they were read in. A block that is not inside
-            // anything is the reader's noise, and nothing is written for it.
-            val found = inside(page, box) ?: if (enclosed(page, box)) box else continue
-            val room = near(box, found)
+            // from the block, so the words stay in the bubble they were read in. Text that sits in no bubble, a
+            // caption, a sign or a line of narration over the art, is written in its own box and nowhere else.
+            val room = inside(page, box)?.let { near(box, it) } ?: box
             // The bubble's own colour is read before anything is painted, so a neighbour's fill is never mistaken
             // for it.
             jobs.add(Job(block.id, text, box, room, edgeColour(page, room)))
@@ -192,28 +191,7 @@ internal object PagePainter {
         return true
     }
 
-    // Something drawn near the block: a bubble's border, the lines of the art, a caption box's edge. A line the
-    // reader invented on blank paper has nothing around it at all.
-    private fun enclosed(page: Bitmap, box: Rect): Boolean {
-        val step = max(1, min(box.width(), box.height()) / 12)
-        for (depth in intArrayOf(5, 12, 22, 34, 48, 64)) {
-            var x = box.left - depth
-            while (x < box.right + depth) {
-                if (dark(page, x, box.top - depth) || dark(page, x, box.bottom + depth)) return true
-                x += step
-            }
-            var y = box.top - depth
-            while (y < box.bottom + depth) {
-                if (dark(page, box.left - depth, y) || dark(page, box.right + depth, y)) return true
-                y += step
-            }
-        }
-        return false
-    }
-
     private fun empty(page: Bitmap, x: Int, y: Int): Boolean = luma(at(page, x, y)) > LIGHT
-
-    private fun dark(page: Bitmap, x: Int, y: Int): Boolean = luma(at(page, x, y)) < DARK
 
     private fun at(page: Bitmap, x: Int, y: Int): Int =
         page.getPixel(x.coerceIn(0, page.width - 1), y.coerceIn(0, page.height - 1))
@@ -322,7 +300,6 @@ internal object PagePainter {
     /** How far the fill's edge fades, in pixels. */
     private const val FEATHER = 3.5f
 
-    // What counts as empty paper, and what counts as a drawn line.
+    // What counts as empty paper.
     private const val LIGHT = 205
-    private const val DARK = 90
 }

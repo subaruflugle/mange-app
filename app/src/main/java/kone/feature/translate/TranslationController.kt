@@ -266,6 +266,8 @@ class TranslationController(
                     }
                     blocks = merged
                 }
+                // What the reader invents on blank paper is a mark or a stray letter, not words, and is left alone.
+                blocks = blocks.filter { hasWords(it.text) }
                 if (blocks.isEmpty()) {
                     Log.w(TAG, "page $index: no text was found on the page")
                     return@withContext null
@@ -364,6 +366,12 @@ class TranslationController(
                 synchronized(guard) { scripts[chapter] = it }
             }
         }
+    }
+
+    /** Two letters make a word; a single letter of another script, such as a kana or a hanzi, is one already. */
+    private fun hasWords(text: String): Boolean {
+        val letters = text.filter { it.isLetter() }
+        return letters.length >= 2 || letters.any { it.code > LATIN_END }
     }
 
     /** Few bubbles, or text that covers very little of a page that has few bubbles: the page is read again. */
@@ -480,6 +488,8 @@ class TranslationController(
 
         /** Fewer bubbles than this means the page was not really read, and it is read again. */
         const val THIN_PAGE = 4
+
+        const val LATIN_END = 0x24F
 
         /** A page with this many bubbles was read, however little of it the writing covers. */
         const val PLENTY_OF_BLOCKS = 10
