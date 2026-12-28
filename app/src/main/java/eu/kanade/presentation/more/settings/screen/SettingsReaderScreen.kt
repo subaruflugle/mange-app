@@ -12,7 +12,6 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import eu.kanade.tachiyomi.util.system.hasDisplayCutout
 import kone.app.di.appGraph
-import kone.feature.translate.TranslatePrefs
 import kotlinx.serialization.Serializable
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource
@@ -31,14 +30,8 @@ data object SettingsReaderScreen : SearchableSettings {
     override fun getPreferences(): List<Preference> {
         val context = LocalContext.current
         val readerPref = remember { context.appGraph.readerPreferences }
-        val translatePrefs: TranslatePrefs = remember { context.appGraph.translatePrefs }
 
         return listOf(
-            Preference.PreferenceItem.SwitchPreference(
-                preference = translatePrefs.button,
-                title = stringResource(MR.strings.pref_translate_button),
-                subtitle = stringResource(MR.strings.pref_translate_button_summary),
-            ),
             Preference.PreferenceItem.ListPreference(
                 preference = readerPref.defaultReadingMode,
                 entries = ReadingMode.entries.drop(1)

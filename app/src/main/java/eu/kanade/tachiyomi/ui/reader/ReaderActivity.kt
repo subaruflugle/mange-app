@@ -78,7 +78,6 @@ import eu.kanade.presentation.reader.ReaderNavigationOverlay
 import eu.kanade.presentation.reader.ReaderNavigationOverlayState
 import eu.kanade.presentation.reader.ReaderPageActionsDialog
 import eu.kanade.presentation.reader.ReaderPageIndicator
-import eu.kanade.presentation.reader.ReaderTranslateOverlay
 import eu.kanade.presentation.reader.ReadingModeSelectDialog
 import eu.kanade.presentation.reader.appbars.ReaderAppBars
 import eu.kanade.presentation.reader.components.ChapterNavigatorType
@@ -118,7 +117,6 @@ import kone.app.di.AppGraph
 import kone.app.di.appGraph
 import kone.core.metro.metroGraph
 import kone.feature.community.CommunityRatingDialog
-import kone.feature.translate.TranslationController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -300,79 +298,11 @@ class ReaderActivity : BaseActivity() {
                     colorBlendMode = colorOverlayBlendMode,
                 )
 
-                val translateController = remember { applicationContext.appGraph.translationController }
-                val translatePrefs = remember { applicationContext.appGraph.translatePrefs }
                 val communityApi = remember { applicationContext.appGraph.communityApi }
-                val translateButton by translatePrefs.button.collectAsState()
-                val translateOn by translateController.mode.collectAsState()
-                val translateProgress by translateController.progress.collectAsState()
-                var translateLanguage by remember { mutableStateOf(translateController.language) }
 
                 LaunchedEffect(Unit) {
                     runCatching { communityApi.account() }
                 }
-
-                // The page on screen is translated first; the rest of the chapter follows behind it.
-                LaunchedEffect(state.currentPage, translateOn, state.currentChapter?.chapter?.id) {
-                    if (!translateOn) return@LaunchedEffect
-                    val chapter = state.currentChapter ?: return@LaunchedEffect
-                    val page = chapter.pages?.getOrNull(state.currentPage - 1) ?: return@LaunchedEffect
-                    translateController.showing(chapter.chapter.id, page.index, state.totalPages)
-                    val stream = page.stream
-                    if (stream != null) {
-                        translateController.request(chapter.chapter.id, page.index) { stream() }
-                    }
-                    // The whole chapter is asked for, not only the pages around this one: translation is turned on
-                    // for a chapter, and a page that is read now is a page that will not wait when it is reached.
-                    // The nearest pages come first, so the ones around the reader are ready soonest.
-                    val pages = chapter.pages.orEmpty()
-                    val here = state.currentPage - 1
-                    for (at in pages.indices.sortedBy { kotlin.math.abs(it - here) }) {
-                        val next = pages[at]
-                        val nextStream = next.stream ?: continue
-                        translateController.request(chapter.chapter.id, next.index) { nextStream() }
-                    }
-                }
-
-                // A page whose translation lands while it is the one on screen is drawn again, translated.
-                LaunchedEffect(Unit) {
-                    translateController.done.collect { index ->
-                        if (!translateController.mode.value) return@collect
-                        val chapter = viewModel.state.value.currentChapter ?: return@collect
-                        val page = chapter.pages?.getOrNull(viewModel.state.value.currentPage - 1)
-                            ?: return@collect
-                        if (page.index == index) redrawPage(page)
-                    }
-                }
-
-                ReaderTranslateOverlay(
-                    showLanguages = showTranslateLanguages,
-                    onDismissLanguages = { showTranslateLanguages = false },
-                    visible = translateButton && (communityApi.cachedAdmin || communityApi.cachedPlan.isNotEmpty()),
-                    on = translateOn,
-                    progress = translateProgress,
-                    pages = state.totalPages,
-                    language = translateLanguage,
-                    onToggle = {
-                        val page = state.currentChapter?.pages?.getOrNull(state.currentPage - 1)
-                        if (!translateOn) {
-                            translateController.turnOn()
-                            page?.let { translateController.ask(it) }
-                        } else {
-                            translateController.turnOff()
-                            if (page != null) redrawPage(page)
-                        }
-                    },
-                    onLanguage = { code ->
-                        translateController.setLanguage(code)
-                        translateLanguage = code
-                        translatePrefs.languageChosen.set(true)
-                        if (!translateOn) translateController.turnOn()
-                        state.currentChapter?.pages?.getOrNull(state.currentPage - 1)?.let {
-                            translateController.ask(it)
-                        }
-                    },
-                )
 
                 if (!state.menuVisible && showPageNumber) {
                     ReaderPageIndicator(
@@ -543,23 +473,6 @@ class ReaderActivity : BaseActivity() {
         viewModel.saveHistory()
         isAutoScrolling = false
         super.onPause()
-    }
-
-    /** The page in view, which is the one translation starts from. */
-    private fun TranslationController.ask(page: ReaderPage) {
-        showing(page.chapter.chapter.id, page.index)
-        val stream = page.stream
-        if (stream != null) request(page.chapter.chapter.id, page.index) { stream() }
-    }
-
-    /**
-     * Asks the viewer to draw a page again, which is how a page moves between its own words and the translation.
-     */
-    private fun redrawPage(page: ReaderPage) {
-        if (page.status == Page.State.Ready) {
-            page.status = Page.State.LoadPage
-            page.status = Page.State.Ready
-        }
     }
 
     /**
@@ -772,16 +685,10 @@ class ReaderActivity : BaseActivity() {
         }
     }
 
-    private var showTranslateLanguages by mutableStateOf(false)
-
     @Composable
     fun AppBars(state: ReaderViewModel.State) {
         val isHttpSource = state.source is HttpSource
-        val translateController = remember { applicationContext.appGraph.translationController }
-        val translatePrefs = remember { applicationContext.appGraph.translatePrefs }
         val communityApi = remember { applicationContext.appGraph.communityApi }
-        val translateButton by translatePrefs.button.collectAsState()
-        val translateOn by translateController.mode.collectAsState()
         val readingMode = ReadingMode.fromPreference(viewModel.getMangaReadingMode())
 
         val cropBorderPaged by readerPreferences.cropBorders.collectAsState()
@@ -836,22 +743,6 @@ class ReaderActivity : BaseActivity() {
             onPageIndexChangeFinished = {
                 isScrollingThroughPages = false
             },
-            translateVisible = translateButton && communityApi.isSignedIn,
-            translateOn = translateOn,
-            onClickTranslate = {
-                val page = state.currentChapter?.pages?.getOrNull(state.currentPage - 1)
-                if (!translatePrefs.languageChosen.get()) {
-                    showTranslateLanguages = true
-                } else if (!translateOn) {
-                    translateController.turnOn()
-                    page?.let { translateController.ask(it) }
-                } else {
-                    translateController.turnOff()
-                    if (page != null) redrawPage(page)
-                }
-            },
-            onLongClickTranslate = { showTranslateLanguages = true },
-
             showAutoScrollControls = autoScroll,
             onAutoScrollFaster = { changeAutoScrollInterval(-1) },
             onStartAutoScroll = ::startAutoScroll,

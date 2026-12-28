@@ -86,10 +86,6 @@ fun ReaderAppBars(
     onClickOrientation: () -> Unit,
     cropEnabled: Boolean,
     onClickCropBorder: () -> Unit,
-    translateVisible: Boolean,
-    translateOn: Boolean,
-    onClickTranslate: () -> Unit,
-    onLongClickTranslate: () -> Unit,
     onClickSettings: () -> Unit,
 ) {
     val backgroundColor = MaterialTheme.colorScheme
@@ -226,10 +222,6 @@ fun ReaderAppBars(
                     onClickOrientation = onClickOrientation,
                     cropEnabled = cropEnabled,
                     onClickCropBorder = onClickCropBorder,
-                    translateVisible = translateVisible,
-                    translateOn = translateOn,
-                    onClickTranslate = onClickTranslate,
-                    onLongClickTranslate = onLongClickTranslate,
                     onClickSettings = onClickSettings,
                 )
             }

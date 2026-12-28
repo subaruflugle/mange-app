@@ -1044,20 +1044,4 @@
     <string name="update_check_skip_title">تخطّي %s؟</string>
     <string name="update_check_skip_message">غالبًا ما تحمل التحديثات إصلاحات للأخطاء وتحسينات أمنية. لن يتم تذكيرك بهذا الإصدار مرة أخرى، لكنك ستُخطَر عند صدور إصدار أحدث.</string>
     <string name="information_webview_crashed">توقّف عرض الويب وأُغلقت الصفحة</string>
-    <string name="translate">ترجمة</string>
-    <string name="translate_working">اتترجم %1$d من %2$d صفحة</string>
-    <string name="translate_working_page">بيترجم الصفحة %1$d</string>
-    <string name="translate_working_note">بيمسح الكلام الأصلي ويكتب الترجمة في نفس المكان</string>
-    <string name="translate_language_title">لغة الترجمة</string>
-    <string name="translate_language_summary">اللغة اللي الترجمة هتظهر بيها، والاختيار بيتحفظ</string>
-    <string name="translate_subscribers_only">الترجمة متاحة لأصحاب الاشتراك بس</string>
-    <string name="translate_out_of_pages">خلصت صفحات الترجمة بتاعت النهاردة</string>
-    <string name="translate_sign_in">سجّل دخول الأول عشان تستخدم الترجمة</string>
-    <string name="translate_no_text">مفيش كلام قدرت أقراه في الصفحة دي</string>
-    <string name="translate_failed">الصفحة دي مش عارف أترجمها، جرّب صفحة تانية</string>
-    <string name="translate_unavailable">الترجمة مش متاحة دلوقتي، جرّب تاني بعد شوية</string>
-    <string name="pref_translate_button">الترجمة</string>
-    <string name="pref_translate_button_summary">يظهر زرار الترجمة في شريط القارئ، بيترجم الصفحة ويكتب الترجمة مكان الكلام الأصلي</string>
-    <string name="community_pro_translate">ترجمة الفصول: %1$s</string>
-    <string name="community_pro_translate_limit">5 فصول في اليوم</string>
 </resources>
