@@ -118,11 +118,6 @@ internal object PagePainter {
     }
 
     /**
-     * The inside of the bubble a block sits in, walked row by row from the block's own middle: for every row above
-     * and below it, the run of the same paper around that middle. An oval narrows as it rises, so each row is
-     * narrower than the one under it, and the rows together are the bubble's shape rather than the box around it.
-     */
-    /**
      * The inside of the bubble a block sits in, found by flooding out from the words.
      *
      * A pixel belongs to the bubble when its brightness is close to the bubble's paper and it is not a line: a
