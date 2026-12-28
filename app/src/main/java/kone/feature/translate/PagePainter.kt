@@ -74,14 +74,14 @@ internal object PagePainter {
         // The room each translation was written in is handed back: the whole bubble it was written in, not the box
         // its old words were read from, so a reading of the page afterwards knows exactly what is its own writing.
         written?.let { into -> jobs.forEach { into.add(Rect(it.room)) } }
-        for (job in jobs) cover(canvas, job.room, job.box, job.top, job.bottom, job.shape)
+        for (job in jobs) cover(canvas, page, job.room, job.box, job.top, job.bottom, job.shape)
         val written = jobs.mapTo(HashSet()) { it.id }
         for (block in blocks) {
             if (block.id in written) continue
             // A piece of the same bubble the translation did not take: its words are under the new ones, so they
             // go too instead of showing beside them.
             val owner = jobs.firstOrNull { it.room.contains(block.box.centerX(), block.box.centerY()) } ?: continue
-            cover(canvas, owner.room, tight(block.box, page), owner.top, owner.bottom, owner.shape)
+            cover(canvas, page, owner.room, tight(block.box, page), owner.top, owner.bottom, owner.shape)
         }
         var painted = 0
         for (job in jobs) {
@@ -108,12 +108,45 @@ internal object PagePainter {
      * block leaves the words it covered showing through as a grey smear. The reader's box holds the middle of the
      * old line, not its tails: the fill reaches a little past it, and the room keeps it off the bubble's own border.
      */
-    private fun cover(canvas: Canvas, room: Rect, box: Rect, top: Int, bottom: Int, shape: Path?) {
+    private fun cover(
+        canvas: Canvas,
+        page: Bitmap,
+        room: Rect,
+        box: Rect,
+        top: Int,
+        bottom: Int,
+        shape: Path?,
+    ) {
         val margin = max(2, box.height() / 4)
         val covered = Rect(box).apply { inset(-margin, -margin) }
         canvas.save()
         if (shape != null) canvas.clipPath(shape) else canvas.clipRect(room)
-        canvas.drawRect(covered, fill(top, bottom, covered))
+        // A bubble is shaded: one colour for the whole patch is a rectangle by definition. Every row of the patch
+        // is painted with the paper found on that row, just outside the words, so the patch follows the bubble's own
+        // shading and has no edge to see.
+        val paint = Paint().apply {
+            style = Paint.Style.FILL
+            maskFilter = BlurMaskFilter(FEATHER, BlurMaskFilter.Blur.NORMAL)
+        }
+        for (y in covered.top until covered.bottom) {
+            val left = at(page, covered.left - 2, y)
+            val right = at(page, covered.right + 2, y)
+            paint.shader = if (left == right) {
+                null
+            } else {
+                LinearGradient(
+                    0f,
+                    0f,
+                    covered.width().toFloat(),
+                    0f,
+                    left,
+                    right,
+                    Shader.TileMode.CLAMP,
+                )
+            }
+            paint.color = left
+            canvas.drawRect(covered.left.toFloat(), y.toFloat(), covered.right.toFloat(), (y + 1).toFloat(), paint)
+        }
         canvas.restore()
     }
 
@@ -281,22 +314,6 @@ internal object PagePainter {
         // The middle of the ring, so one letter's glow or one fleck of the drawing is not taken for the paper.
         val sorted = ring.sortedBy { luma(it) }
         return if (sorted.isEmpty()) Color.WHITE else sorted[sorted.size / 2]
-    }
-
-    private fun fill(top: Int, bottom: Int, covered: Rect): Paint = Paint().apply {
-        style = Paint.Style.FILL
-        // The bubble's own shading, read above and below the words, carried across the patch they leave behind.
-        shader = LinearGradient(
-            0f,
-            covered.top.toFloat(),
-            0f,
-            max(covered.top + 1, covered.bottom).toFloat(),
-            top,
-            bottom,
-            Shader.TileMode.CLAMP,
-        )
-        // The fill's edge fades instead of ending in a line, so the paper shows no rectangle behind the words.
-        maskFilter = BlurMaskFilter(FEATHER, BlurMaskFilter.Blur.NORMAL)
     }
 
     /** The colour of one row of paper between two points: the middle of it, so a letter or a glow is not taken. */
