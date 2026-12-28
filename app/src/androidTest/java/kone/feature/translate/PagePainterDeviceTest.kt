@@ -108,6 +108,27 @@ class PagePainterDeviceTest {
         assertEquals("a block of text was left unpainted: $counters", counters.read, counters.painted)
     }
 
+    /** The page with a shout in a bubble and a sound effect across the drawing, both left in English. */
+    @Test
+    fun aPageWithAShoutAndASoundEffectComesOutTranslated() = runBlocking {
+        val counters = page("page-8-5.jpg", "shout")
+        assertTrue("the page's text was not found: $counters", counters.read >= 1)
+    }
+
+    /** The page whose sound effect was the only text on it. */
+    @Test
+    fun aPageThatIsOnlyASoundEffectComesOutTranslated() = runBlocking {
+        val counters = page("page-8-3-splat.jpg", "splat")
+        assertTrue("the page's text was not found: $counters", counters.read >= 1)
+    }
+
+    /** The page whose line of narration over the drawing was left in English. */
+    @Test
+    fun aLineOfNarrationOverTheDrawingComesOutTranslated() = runBlocking {
+        val counters = page("page-8-8-erebus.jpg", "erebus")
+        assertTrue("the page's text was not found: $counters", counters.read >= 1)
+    }
+
     private fun page(asset: String, name: String): Counters = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val app = instrumentation.targetContext
@@ -137,12 +158,29 @@ class PagePainterDeviceTest {
         val painted = PagePainter.paint(page, blocks, lines, rightToLeft = true, typeface = face)
         val paintMs = System.currentTimeMillis() - paintStarted
 
+        // What the first reading missed is read again the way the app does it after painting: the page is read
+        // once more, and every block that is not in the reader's own letters is taken as a block of its own.
+        val sweepStarted = System.currentTimeMillis()
+        val again = BubbleMerge.merge(
+            PageOcr.readAll(page, scripts).filter { block ->
+                val letters = block.text.count { it.isLetter() }
+                letters > 0 && block.text.count { it in '\u0600'..'\u06FF' } * 10 < letters * 4
+            }.mapIndexed { i, block -> block.copy(id = i) },
+            script,
+        )
+        val sweepLines = again.mapIndexed { i, block -> block.id to said[(blocks.size + i) % said.size] }.toMap()
+        val swept = if (again.isEmpty()) 0 else PagePainter.paint(page, again, sweepLines, true, face)
+        val sweepMs = System.currentTimeMillis() - sweepStarted
+
         val out = File(app.getExternalFilesDir(null), "translate-check").apply { mkdirs() }
         save(before, File(out, "$name-before.png"))
         save(page, File(out, "$name-after.png"))
 
         val rooms = blocks.map { it.box to PagePainter.inside(before, it.box) }
-        val counters = Counters(script, blocks.size, lines.size, painted, scriptMs, ocrMs, paintMs, blocks)
+        val counters = Counters(
+            script, blocks.size, lines.size, painted, scriptMs, ocrMs, paintMs, blocks,
+            left = again.size, swept = swept, sweepMs = sweepMs, sweepWords = again.map { it.text },
+        )
         File(out, "$name-counters.txt").writeText(
             counters.toString() + rooms.joinToString("\n") { (box, room) -> "room $box -> ${room ?: "none"}" } + "\n",
         )
@@ -183,10 +221,16 @@ class PagePainterDeviceTest {
         val ocrMs: Long,
         val paintMs: Long,
         val blocks: List<PageBlock>,
+        val left: Int,
+        val swept: Int,
+        val sweepMs: Long,
+        val sweepWords: List<String>,
     ) {
         override fun toString(): String = buildString {
             appendLine("script=$script read=$read translated=$translated painted=$painted failed=${read - painted}")
             appendLine("scriptMs=$scriptMs ocrMs=$ocrMs paintMs=$paintMs pageMs=${ocrMs + paintMs}")
+            appendLine("sweep: left=$left swept=$swept sweepMs=$sweepMs")
+            sweepWords.forEach { appendLine("left over: ${it.replace("\n", " ").take(48)}") }
             blocks.forEach { appendLine("box ${it.id} ${it.box} ${it.text.replace("\n", " ").take(48)}") }
         }
     }
