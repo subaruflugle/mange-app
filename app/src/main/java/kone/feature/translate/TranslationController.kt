@@ -300,7 +300,7 @@ class TranslationController(
                 )
                 // The page keeps the places it now carries the translation in, so reading it again later knows
                 // what is its own writing and not words of the page.
-                synchronized(guard) { painted[key] = read.blocks.map { Rect(it.box) } }
+                synchronized(guard) { painted[key] = read.blocks.map { area(it.box) } }
                 val saved = save(canvas, key) ?: return@withContext null
                 Built(saved, read.script)
             } finally {
@@ -351,7 +351,7 @@ class TranslationController(
                 typeface = typeface,
             )
             wrote = true
-            blocks.forEach { written.add(Rect(it.box)) }
+            blocks.forEach { written.add(area(it.box)) }
             // Nothing was gained: the rest of the page reads the same way and would be read for nothing.
             if (lines.size < blocks.size) return wrote
         }
@@ -416,6 +416,17 @@ class TranslationController(
             if (Rect.intersects(rect, box)) return true
         }
         return false
+    }
+
+    /**
+     * The place a block was written in, a little wider than the words themselves: the translation is drawn in the
+     * bubble around them, so a reading of the page afterwards finds letters just outside the block's own box, and
+     * those letters are the translation and not words of the page.
+     */
+    private fun area(box: Rect): Rect = Rect(box).apply {
+        val across = max(8, box.width() / 2)
+        val down = max(8, box.height() * 3 / 5)
+        inset(-across, -down)
     }
 
     /**
