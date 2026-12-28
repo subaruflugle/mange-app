@@ -40,6 +40,7 @@ internal object PagePainter {
         lines: Map<Int, String>,
         rightToLeft: Boolean = false,
         typeface: Typeface? = null,
+        written: MutableList<Rect>? = null,
     ): Int {
         val canvas = Canvas(page)
         val jobs = ArrayList<Job>()
@@ -70,6 +71,9 @@ internal object PagePainter {
         }
         // Every old word goes first, and only then is anything written: a fill drawn after a translation would
         // wipe the edge of it, and a word left outside every fill would show beside its own translation.
+        // The place each translation was written in is handed back, so a reading of the page afterwards knows what
+        // on it is its own writing.
+        written?.let { into -> jobs.forEach { into.add(Rect(it.room)) } }
         for (job in jobs) cover(canvas, job.room, job.box, job.top, job.bottom, job.shape)
         val written = jobs.mapTo(HashSet()) { it.id }
         for (block in blocks) {
