@@ -122,8 +122,10 @@ internal object PagePainter {
         val middle = box.centerX()
         val narrowest = max(6, box.width() / 3)
         val runs = HashMap<Int, IntArray>(box.height() * 3)
+        // The block's own rows are its words, not paper: they are taken as they are, and the walk goes out from
+        // above and below them.
         for (y in box.top..box.bottom) {
-            runs[y] = run(page, y, middle, paper, narrowest) ?: return null
+            runs[y] = intArrayOf(box.left, box.right)
         }
         var top = box.top
         var bottom = box.bottom
@@ -168,11 +170,15 @@ internal object PagePainter {
 
     /** One row of the same paper around [middle], or nothing when the row there is not that paper at all. */
     private fun run(page: Bitmap, y: Int, middle: Int, paper: Int, narrowest: Int): IntArray? {
-        if (!like(at(page, middle, y), paper)) return null
+        // A bubble is often shaded from dark to light, so a row is the same paper when its brightness is close to
+        // the paper's, not when its colour matches to the last unit: a gradient is one bubble, a letter is not.
+        val shade = luma(paper)
+        fun same(colour: Int): Boolean = kotlin.math.abs(luma(colour) - shade) <= SHADE
+        if (!same(at(page, middle, y))) return null
         var left = middle
-        while (left > 0 && like(at(page, left - 1, y), paper)) left--
+        while (left > 0 && same(at(page, left - 1, y))) left--
         var right = middle
-        while (right < page.width - 1 && like(at(page, right + 1, y), paper)) right++
+        while (right < page.width - 1 && same(at(page, right + 1, y))) right++
         if (right - left < narrowest) return null
         return intArrayOf(left, right)
     }
@@ -408,6 +414,9 @@ internal object PagePainter {
     private const val PADDING = 5
     private const val MIN_BOX = 14
     private const val GROW_MIN = 8
+
+    /** How far a row's brightness may sit from the bubble's own paper and still be that paper. */
+    private const val SHADE = 46
 
     /** How many rows a bubble's shape is walked before it is taken to be the whole page. */
     private const val WALK = 4_000
