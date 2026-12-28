@@ -23,7 +23,7 @@ const MIGRATE_PAGES = 40; // history pages taken from the accounts server in the
 // translation: the lines of one page, sent to the account's own Workers AI
 const TRANSLATE_MAX_LINES = 60; // lines accepted in one request
 const TRANSLATE_GAP_LINES = 10; // lines a provider left out that are asked for again, one by one
-const TRANSLATE_GAP_BUDGET = 20000; // after this long, a line still empty is not offered to another provider
+const TRANSLATE_GAP_BUDGET = 6000; // after this long, a line still empty is not offered to another provider
 const TRANSLATE_MAX_TOKENS = 4096; // room for the answer
 const TRANSLATE_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 const TRANSLATE_MODEL_AGAIN = "@cf/mistralai/mistral-small-3.1-24b-instruct";
@@ -35,7 +35,10 @@ const MOAI_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 const GROQ_MODEL_AGAIN = "qwen/qwen3.8-27b";
 const QUIET_MILLIS = 60000; // how long a service that is out of quota is left alone
 let GEMINI_QUIET_UNTIL = 0;
-const TRANSLATE_TIMEOUT = 25000; // a provider that has not answered by then is passed over
+const TRANSLATE_TIMEOUT = 2500; // the service the reader waits on: past this it is passed over
+const SPARE_TIMEOUT = 6000; // the one spare, which is the last chance for the page, gets longer
+// A page is not held for long: once this much of the chain is spent, it is answered with what it has.
+const PAGE_BUDGET = 7000;
 const DOWN_SPENT = 3 * 60000; // a service out of quota is not asked again for this long
 const DOWN_DEAD = 30 * 60000; // a service that refuses its key or has no credit is left alone for this long
 const DOWN_SLOW = 60000; // a service that failed or did not answer in time
@@ -229,6 +232,11 @@ export class ProgressStore extends DurableObject {
 		for (const name of this.chain()) {
 			const ask = PROVIDERS[name];
 			if (!ask) continue;
+			// The reader is waiting on this page: a provider that has not answered yet does not get to hold it.
+			if (trouble.length && Date.now() - began > PAGE_BUDGET) {
+				trouble.push(name + ": page out of time");
+				break;
+			}
 			try {
 				const done = await ask(this, lines, lang, source);
 				if (done && done.translations.some((t) => t.t)) {
@@ -286,20 +294,8 @@ export class ProgressStore extends DurableObject {
 
 	fullChain() {
 		return [
-			"cf",
-			"cfagain",
-			"cfscout",
-			"cfglm",
-			"moai",
-			"gemini",
 			"groq",
-			"groqagain",
-			"tokenharbor",
-			"mistral",
-			"openrouter",
-			"huggingface",
-			"mymemory",
-			"gtx",
+			"gemini",
 		];
 	}
 
@@ -470,7 +466,7 @@ export class ProgressStore extends DurableObject {
 					contents: [{ role: "user", parts: [{ text: question }] }],
 					generationConfig: { temperature: 0.2, maxOutputTokens: TRANSLATE_MAX_TOKENS },
 				}),
-				signal: AbortSignal.timeout(TRANSLATE_TIMEOUT),
+				signal: AbortSignal.timeout(SPARE_TIMEOUT),
 			},
 		);
 		if (answer.status === 429) {
