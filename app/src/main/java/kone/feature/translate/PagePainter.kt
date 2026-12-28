@@ -74,14 +74,14 @@ internal object PagePainter {
         // The room each translation was written in is handed back: the whole bubble it was written in, not the box
         // its old words were read from, so a reading of the page afterwards knows exactly what is its own writing.
         written?.let { into -> jobs.forEach { into.add(Rect(it.room)) } }
-        for (job in jobs) cover(canvas, page, job.room, job.box, job.top, job.bottom, job.shape)
+        for (job in jobs) cover(canvas, job.room, job.box, job.top, job.bottom, job.shape)
         val written = jobs.mapTo(HashSet()) { it.id }
         for (block in blocks) {
             if (block.id in written) continue
             // A piece of the same bubble the translation did not take: its words are under the new ones, so they
             // go too instead of showing beside them.
             val owner = jobs.firstOrNull { it.room.contains(block.box.centerX(), block.box.centerY()) } ?: continue
-            cover(canvas, page, owner.room, tight(block.box, page), owner.top, owner.bottom, owner.shape)
+            cover(canvas, owner.room, tight(block.box, page), owner.top, owner.bottom, owner.shape)
         }
         var painted = 0
         for (job in jobs) {
@@ -108,159 +108,80 @@ internal object PagePainter {
      * block leaves the words it covered showing through as a grey smear. The reader's box holds the middle of the
      * old line, not its tails: the fill reaches a little past it, and the room keeps it off the bubble's own border.
      */
-    private fun cover(
-        canvas: Canvas,
-        page: Bitmap,
-        room: Rect,
-        box: Rect,
-        top: Int,
-        bottom: Int,
-        shape: Path?,
-    ) {
+    private fun cover(canvas: Canvas, room: Rect, box: Rect, top: Int, bottom: Int, shape: Path?) {
         val margin = max(2, box.height() / 4)
         val covered = Rect(box).apply { inset(-margin, -margin) }
         canvas.save()
         if (shape != null) canvas.clipPath(shape) else canvas.clipRect(room)
-        // A bubble is shaded: one colour for the whole patch is a rectangle by definition. Every row of the patch
-        // is painted with the paper found on that row, just outside the words, so the patch follows the bubble's own
-        // shading and has no edge to see.
-        val paint = Paint().apply {
-            style = Paint.Style.FILL
-            maskFilter = BlurMaskFilter(FEATHER, BlurMaskFilter.Blur.NORMAL)
-        }
-        for (y in covered.top until covered.bottom) {
-            val left = at(page, covered.left - 2, y)
-            val right = at(page, covered.right + 2, y)
-            paint.shader = if (left == right) {
-                null
-            } else {
-                LinearGradient(
-                    0f,
-                    0f,
-                    covered.width().toFloat(),
-                    0f,
-                    left,
-                    right,
-                    Shader.TileMode.CLAMP,
-                )
-            }
-            paint.color = left
-            canvas.drawRect(covered.left.toFloat(), y.toFloat(), covered.right.toFloat(), (y + 1).toFloat(), paint)
-        }
+        canvas.drawRect(covered, fill(top, bottom, covered))
         canvas.restore()
     }
 
     /**
-     * The inside of the bubble a block sits in, found by flooding out from the words.
-     *
-     * A pixel belongs to the bubble when its brightness is close to the bubble's paper and it is not a line: a
-     * border, an outline, the edge of a drawing. The fill starts on the paper just outside the words and spreads
-     * until it meets a line, so what comes out is the bubble's own shape, round or square or anything else, and the
-     * same shape is what the words are written in, what is filled, and what they are cut at.
+     * The inside of the bubble a block sits in, walked row by row from the block's own middle: for every row above
+     * and below it, the run of the same paper around that middle. An oval narrows as it rises, so each row is
+     * narrower than the one under it, and the rows together are the bubble's shape rather than the box around it.
      */
     private fun shape(page: Bitmap, box: Rect, paper: Int): Shape? {
-        val window = Rect(
-            max(0, box.left - max(60, box.width() * 2)),
-            max(0, box.top - max(60, box.height() * 3)),
-            min(page.width, box.right + max(60, box.width() * 2)),
-            min(page.height, box.bottom + max(60, box.height() * 3)),
-        )
-        val width = window.width()
-        val height = window.height()
-        if (width < 8 || height < 8) return null
-        val shade = luma(paper)
-        fun inside(x: Int, y: Int): Boolean {
-            val here = at(page, window.left + x, window.top + y)
-            if (kotlin.math.abs(luma(here) - shade) > TOLERANCE) return false
-            // A line: a border, an outline, the edge of a drawing. The fill stops at it even when its colour is the
-            // paper's, which is what keeps a white bubble on a white page from spreading over the whole page.
-            val across = kotlin.math.abs(
-                luma(at(page, window.left + x + 1, window.top + y)) -
-                    luma(at(page, window.left + x - 1, window.top + y)),
-            )
-            val down = kotlin.math.abs(
-                luma(at(page, window.left + x, window.top + y + 1)) -
-                    luma(at(page, window.left + x, window.top + y - 1)),
-            )
-            return across + down < EDGE
+        val middle = box.centerX()
+        val narrowest = max(6, box.width() / 3)
+        val runs = HashMap<Int, IntArray>(box.height() * 3)
+        for (y in box.top..box.bottom) {
+            runs[y] = run(page, y, middle, paper, narrowest) ?: return null
         }
-        val filled = java.util.BitSet(width * height)
-        val queue = IntArray(min(width * height, FILL_LIMIT))
-        var head = 0
-        var tail = 0
-        fun seed(x: Int, y: Int) {
-            if (x < 0 || y < 0 || x >= width || y >= height) return
-            val i = y * width + x
-            if (filled.get(i) || !inside(x, y)) return
-            filled.set(i)
-            if (tail < queue.size) queue[tail++] = i
+        var top = box.top
+        var bottom = box.bottom
+        var y = box.top - 1
+        var steps = 0
+        while (y >= 0 && steps++ < WALK) {
+            val run = run(page, y, middle, paper, narrowest) ?: break
+            runs[y] = run
+            top = y
+            y--
         }
-        for (x in 0 until width) {
-            seed(x, box.top - window.top - 1)
-            seed(x, box.bottom - window.top + 1)
-        }
-        for (y in 0 until height) {
-            seed(box.left - window.left - 1, y)
-            seed(box.right - window.left + 1, y)
-        }
-        while (head < tail) {
-            val i = queue[head++]
-            val x = i % width
-            val y = i / width
-            seed(x - 1, y)
-            seed(x + 1, y)
-            seed(x, y - 1)
-            seed(x, y + 1)
-        }
-        if (tail == 0) return null
-        val lefts = IntArray(height) { width }
-        val rights = IntArray(height) { -1 }
-        var top = height
-        var bottom = -1
-        var left = width
-        var right = -1
-        for (y in 0 until height) {
-            for (x in 0 until width) {
-                if (!filled.get(y * width + x)) continue
-                if (x < lefts[y]) lefts[y] = x
-                if (x > rights[y]) rights[y] = x
-            }
-            if (rights[y] < 0) continue
-            if (y < top) top = y
+        y = box.bottom + 1
+        steps = 0
+        while (y < page.height && steps++ < WALK) {
+            val run = run(page, y, middle, paper, narrowest) ?: break
+            runs[y] = run
             bottom = y
-            left = min(left, lefts[y])
-            right = max(right, rights[y])
+            y++
         }
-        if (bottom <= top) return null
-        val bounds = Rect(left + window.left, top + window.top, right + window.left, bottom + window.top)
+        if (bottom - top <= box.height()) return null
+        val lefts = IntArray(bottom - top + 1)
+        val rights = IntArray(bottom - top + 1)
+        var left = page.width
+        var right = 0
+        for (at in top..bottom) {
+            val run = runs[at] ?: return null
+            lefts[at - top] = run[0]
+            rights[at - top] = run[1]
+            left = min(left, run[0])
+            right = max(right, run[1])
+        }
+        val bounds = Rect(left, top, right, bottom)
         if (bounds.width() < box.width() || bounds.height() < box.height()) return null
-        val cover = filled.cardinality().toFloat() / (width * height)
-        if (cover > LEAK) return null
+        // The rows are the shape: the left edge down and the right edge back up, closed into one path.
         val path = Path()
-        path.moveTo((lefts[top] + window.left).toFloat(), (top + window.top).toFloat())
-        for (y in top..bottom) {
-            if (rights[y] < 0) continue
-            path.lineTo((lefts[y] + window.left).toFloat(), (y + window.top).toFloat())
-        }
-        for (y in bottom downTo top) {
-            if (rights[y] < 0) continue
-            path.lineTo((rights[y] + window.left).toFloat(), (y + window.top).toFloat())
-        }
+        path.moveTo(lefts[0].toFloat(), top.toFloat())
+        for (i in lefts.indices) path.lineTo(lefts[i].toFloat(), (top + i).toFloat())
+        for (i in rights.indices.reversed()) path.lineTo(rights[i].toFloat(), (top + i).toFloat())
         path.close()
-        return Shape(bounds, path, cover)
+        return Shape(bounds, path)
     }
 
-    /** What a block's bubble came out as, for the check on a device to report. */
-    internal fun describe(page: Bitmap, box: Rect): String {
-        val tight = tight(box, page)
-        val found = shape(page, tight, paper(page, tight))
-        if (found == null) return "shape=none box=${tight.width()}x${tight.height()}"
-        val b = found.bounds
-        return "shape=${b.width()}x${b.height()} cover=${"%.2f".format(found.cover)} " +
-            "grew=${b.width() - tight.width()}x${b.height() - tight.height()}"
+    /** One row of the same paper around [middle], or nothing when the row there is not that paper at all. */
+    private fun run(page: Bitmap, y: Int, middle: Int, paper: Int, narrowest: Int): IntArray? {
+        if (!like(at(page, middle, y), paper)) return null
+        var left = middle
+        while (left > 0 && like(at(page, left - 1, y), paper)) left--
+        var right = middle
+        while (right < page.width - 1 && like(at(page, right + 1, y), paper)) right++
+        if (right - left < narrowest) return null
+        return intArrayOf(left, right)
     }
 
-    private class Shape(val bounds: Rect, val path: Path, val cover: Float)
+    private class Shape(val bounds: Rect, val path: Path)
 
     /**
      * The part of the bubble the words may use: the same on every side of the block, as far as the bubble goes and
@@ -314,6 +235,22 @@ internal object PagePainter {
         // The middle of the ring, so one letter's glow or one fleck of the drawing is not taken for the paper.
         val sorted = ring.sortedBy { luma(it) }
         return if (sorted.isEmpty()) Color.WHITE else sorted[sorted.size / 2]
+    }
+
+    private fun fill(top: Int, bottom: Int, covered: Rect): Paint = Paint().apply {
+        style = Paint.Style.FILL
+        // The bubble's own shading, read above and below the words, carried across the patch they leave behind.
+        shader = LinearGradient(
+            0f,
+            covered.top.toFloat(),
+            0f,
+            max(covered.top + 1, covered.bottom).toFloat(),
+            top,
+            bottom,
+            Shader.TileMode.CLAMP,
+        )
+        // The fill's edge fades instead of ending in a line, so the paper shows no rectangle behind the words.
+        maskFilter = BlurMaskFilter(FEATHER, BlurMaskFilter.Blur.NORMAL)
     }
 
     /** The colour of one row of paper between two points: the middle of it, so a letter or a glow is not taken. */
@@ -483,18 +420,6 @@ internal object PagePainter {
 
     /** How far a pixel may sit from the block's paper and still be that paper. */
     private const val PAPER_TOLERANCE = 2_000
-
-    /** How far a pixel's brightness may sit from the bubble's paper and still be that paper. */
-    private const val TOLERANCE = 40
-
-    /** Above this much change across a pixel it is a line, and the fill stops there. */
-    private const val EDGE = 60
-
-    /** A fill that spreads over more than this share of the window is the page, not a bubble. */
-    private const val LEAK = 0.62f
-
-    /** How many pixels a fill may take before it is taken to have run away. */
-    private const val FILL_LIMIT = 400_000
 
     /** How far the fill's edge fades, in pixels. */
     private const val FEATHER = 12f
