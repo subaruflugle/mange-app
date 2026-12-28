@@ -151,9 +151,10 @@ class PagePainterDeviceTest {
         val said = translated?.takeIf { it.size >= blocks.size } ?: arabic
         // Keyed by the block's own number, the way the app keeps a translation with its block: a list order that
         // changes when a block is dropped would put one bubble's words in another.
-        // Every line names the page and the block it was written for, so a picture can never show one bubble wearing
-        // another's words without it being plain to see.
-        val lines = blocks.associate { block -> block.id to "$name#${block.id}: " + said[block.id % said.size] }
+        // The words are written on the page as they would be in the app. Which block got which line is written in a
+        // strip under the page instead of on it: a label drawn on the page is a block of text of its own, and the
+        // reader would find it afterwards and translate it again.
+        val lines = blocks.associate { block -> block.id to said[block.id % said.size] }
         val paintStarted = System.currentTimeMillis()
         val writtenBoxes = ArrayList<Rect>()
         val painted = PagePainter.paint(
@@ -199,15 +200,13 @@ class PagePainterDeviceTest {
             }
             wide.recycle()
         }
-        val sweepLines = again.associate { block ->
-            block.id to "$name+${block.id}: " + said[(blocks.size + block.id) % said.size]
-        }
+        val sweepLines = again.associate { block -> block.id to said[(blocks.size + block.id) % said.size] }
         val swept = if (again.isEmpty()) 0 else PagePainter.paint(page, again, sweepLines, true, face)
         val sweepMs = System.currentTimeMillis() - sweepStarted
 
         val out = File(app.getExternalFilesDir(null), "translate-check").apply { mkdirs() }
-        save(before, File(out, "$name-before.png"))
-        save(page, File(out, "$name-after.png"))
+        save(sheet(before, blocks, "source"), File(out, "$name-before.png"))
+        save(sheet(page, blocks, "written"), File(out, "$name-after.png"))
 
         val rooms = blocks.map { it.box to (PagePainter.inside(before, it.box)?.toString() ?: "none") }
         val counters = Counters(
@@ -239,6 +238,25 @@ class PagePainterDeviceTest {
             inMutable = true
         }
         return checkNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options))
+    }
+
+    /** The page with a strip under it naming the block numbers, so a picture says which words went where. */
+    private fun sheet(page: Bitmap, blocks: List<PageBlock>, label: String): Bitmap {
+        val strip = 26 * (blocks.size + 1) + 16
+        val out = Bitmap.createBitmap(page.width, page.height + strip, Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(out)
+        canvas.drawColor(android.graphics.Color.WHITE)
+        canvas.drawBitmap(page, 0f, 0f, null)
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.BLACK
+            textSize = 22f
+        }
+        canvas.drawText("$label page: ${blocks.size} blocks", 12f, (page.height + 26).toFloat(), paint)
+        blocks.forEachIndexed { i, block ->
+            val words = block.text.replace("\n", " ").take(56)
+            canvas.drawText("${block.id}  $words", 12f, (page.height + 26f * (i + 2)).toFloat(), paint)
+        }
+        return out
     }
 
     private fun save(page: Bitmap, file: File) {
