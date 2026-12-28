@@ -159,7 +159,9 @@ class PagePainterDeviceTest {
         // was just written is taken as a block of its own. Nothing found that way is read once more at twice the
         // width, which is how a sound effect drawn large is caught.
         val sweepStarted = System.currentTimeMillis()
-        val writtenBoxes = blocks.map { it.box }
+        val writtenBoxes = blocks.map { block ->
+            Rect(block.box).apply { inset(-maxOf(8, block.box.width() / 2), -maxOf(8, block.box.height() * 3 / 5)) }
+        }
         fun leftovers(found: List<PageBlock>): List<PageBlock> = found.filter { block ->
             val letters = block.text.count { it.isLetter() }
             val mine = block.text.count { it in '\u0600'..'\u06FF' }
