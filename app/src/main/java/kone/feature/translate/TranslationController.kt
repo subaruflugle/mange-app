@@ -206,8 +206,9 @@ class TranslationController(
             val stream = synchronized(guard) {
                 waiting.remove(next)?.also { inFlight.add(next) }
             } ?: continue
-            val file = try {
-                runCatching { build(next, stream, keyOf(chapterId, next)) }
+            val key = keyOf(chapterId, next)
+            val made = try {
+                runCatching { build(next, stream, key) }
                     .onFailure {
                         if (it is CancellationException) throw it
                         Log.e(TAG, "page $next could not be translated", it)
@@ -218,7 +219,7 @@ class TranslationController(
                 synchronized(guard) { inFlight.remove(next) }
                 tick.trySend(Unit)
             }
-            if (file != null) {
+            if (made != null) {
                 val done = synchronized(guard) {
                     built.add(next)
                     finished = built.size
@@ -226,6 +227,9 @@ class TranslationController(
                 }
                 _progress.value = Progress(done, maxOf(total, done))
                 _done.emit(next)
+                // The page is on the screen already; what the first reading missed is filled in behind it.
+                val again = runCatching { refine(next, made.script, key) }.getOrDefault(false)
+                if (again) _done.emit(next)
             }
         }
     }
@@ -251,7 +255,9 @@ class TranslationController(
      * the page is drawn the moment its own words come back. A chapter of nineteen pages is then four requests, not
      * nineteen, and the page on screen still goes on its own first.
      */
-    private suspend fun build(index: Int, stream: () -> InputStream?, key: String): File? =
+    private class Built(val file: File, val script: PageScript)
+
+    private suspend fun build(index: Int, stream: () -> InputStream?, key: String): Built? =
         withContext(Dispatchers.IO) {
             val bytes = runCatching { stream()?.use { it.readBytes() } }.getOrNull() ?: return@withContext null
             // The page on screen keeps its picture: it is drawn the moment its words come back, and reading it a
@@ -285,11 +291,76 @@ class TranslationController(
                     rightToLeft = language in RIGHT_TO_LEFT,
                     typeface = typeface,
                 )
-                save(canvas, key)
+                val saved = save(canvas, key) ?: return@withContext null
+                Built(saved, read.script)
             } finally {
                 canvas.recycle()
             }
         }
+
+    /**
+     * Reads the page again after it has been written on, and translates what is still in the source language.
+     *
+     * The words just written are in the reader's own script and are skipped; everything else that reads as text is
+     * taken as a block of its own, translated in one small request, and written where it stands. The page is read
+     * at most [SWEEP_PASSES] times: a page whose letters no model can read is logged and left, rather than read
+     * again and again.
+     */
+    private suspend fun sweep(index: Int, page: Bitmap, script: PageScript): Boolean {
+        var wrote = false
+        repeat(SWEEP_PASSES) { pass ->
+            val found = readAll(page, scriptsFor(script))
+            val left = found.filter { hasWords(it.text) && !looksWritten(it.text) }
+            if (left.isEmpty()) {
+                if (pass == 0) Log.d(TAG, "page $index: sweep found nothing left")
+                return wrote
+            }
+            val blocks = BubbleMerge.merge(left.mapIndexed { i, block -> block.copy(id = i) }, script)
+            val lines = fillGaps(script, blocks, emptyMap())
+            Log.d(
+                TAG,
+                "page $index: sweep $pass left=${blocks.size} written=${lines.size} " +
+                    "words=${blocks.map { it.text.take(24) }}",
+            )
+            if (lines.isEmpty()) return wrote
+            PagePainter.paint(
+                page = page,
+                blocks = blocks,
+                lines = lines,
+                rightToLeft = language in RIGHT_TO_LEFT,
+                typeface = typeface,
+            )
+            wrote = true
+            // Nothing was gained: the rest of the page reads the same way and would be read for nothing.
+            if (lines.size < blocks.size) return wrote
+        }
+        return wrote
+    }
+
+    /**
+     * The page as it was saved, read again for what the first reading missed. This runs after the page is already
+     * on the reader's screen, so a page that is slow to read again never holds up the one that comes after it.
+     */
+    private suspend fun refine(index: Int, script: PageScript, key: String): Boolean =
+        withContext(Dispatchers.IO) {
+            val file = cached(key) ?: return@withContext false
+            val page = decode(runCatching { file.readBytes() }.getOrNull() ?: return@withContext false, shrink = false)
+                ?: return@withContext false
+            try {
+                if (!sweep(index, page, script)) return@withContext false
+                save(page, key) != null
+            } finally {
+                page.recycle()
+            }
+        }
+
+    /** Whether a block is already in the reader's language: the translation just written is not read again. */
+    private fun looksWritten(text: String): Boolean {
+        val letters = text.count { it.isLetter() }
+        if (letters == 0) return false
+        val mine = text.count { letter -> TARGET_LETTERS.any { letter in it } }
+        return mine * 10 >= letters * 4
+    }
 
     /** A page waiting for its words, and where the answer goes when it comes. */
     private class Pending(
@@ -649,6 +720,18 @@ class TranslationController(
         const val BATCH_LINES = 36
         const val BATCH_PAGES = 4
         const val BATCH_WORKERS = 2
+
+        /** How many times a page is read again for the words the first reading missed. */
+        const val SWEEP_PASSES = 2
+
+        /** The letters the translation is written in: a block of these has already been translated. */
+        val TARGET_LETTERS = listOf(
+            '\u0600'..'\u06FF',
+            '\u0750'..'\u077F',
+            '\uFB50'..'\uFDFF',
+            '\uFE70'..'\uFEFF',
+            '\u0590'..'\u05FF',
+        )
 
         /** How long a page waits for the pages read beside it before its lines go on their own. */
         const val GATHER_MILLIS = 700L
