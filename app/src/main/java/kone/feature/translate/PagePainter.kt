@@ -8,7 +8,6 @@ import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
-import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.text.Layout
@@ -55,30 +54,36 @@ internal object PagePainter {
             // block while the page still shows that same paper. A bubble's words then have the whole bubble to be
             // written in, at the size the original had, instead of the few pixels the block itself covers. Text
             // that sits in no bubble, a caption or a line of narration over the art, stops at the drawing.
-            val room = inside(page, box, paper) ?: near(box, inside(page, box, LIGHT) ?: box)
+            // The bubble is walked row by row from the block's own middle: a row of an oval is only as wide as the
+            // oval is at that height, so growing whole rows at a time stopped at the widest row and left the words a
+            // thin strip. Row by row gives the bubble's own shape, and the shape is what the words are cut at.
+            val shape = shape(page, box, paper)
+            val room = shape?.bounds ?: inside(page, box, paper)?.let { near(box, it) }
+                ?: near(box, inside(page, box, LIGHT) ?: box)
             // A bubble is often shaded, darker at one end than the other: the fill runs from the paper above the
             // words to the paper below them, so the patch it makes has the bubble's own shading in it.
             val top = band(page, box.left, box.right, box.top - max(3, box.height() / 3))
             val bottom = band(page, box.left, box.right, box.bottom + max(3, box.height() / 3))
             // A bubble is drawn as a shape, not as a box: a round one is an ellipse, and words that reach past it
             // are cut at the shape instead of being written on the drawing behind the bubble.
-            jobs.add(Job(block.id, text, box, room, top, bottom, round(room)))
+            jobs.add(Job(block.id, text, box, room, top, bottom, shape?.path))
         }
         // Every old word goes first, and only then is anything written: a fill drawn after a translation would
         // wipe the edge of it, and a word left outside every fill would show beside its own translation.
-        for (job in jobs) cover(canvas, job.room, job.box, job.top, job.bottom, job.oval)
+        for (job in jobs) cover(canvas, job.room, job.box, job.top, job.bottom, job.shape)
         val written = jobs.mapTo(HashSet()) { it.id }
         for (block in blocks) {
             if (block.id in written) continue
             // A piece of the same bubble the translation did not take: its words are under the new ones, so they
             // go too instead of showing beside them.
             val owner = jobs.firstOrNull { it.room.contains(block.box.centerX(), block.box.centerY()) } ?: continue
-            cover(canvas, owner.room, tight(block.box, page), owner.top, owner.bottom, owner.oval)
+            cover(canvas, owner.room, tight(block.box, page), owner.top, owner.bottom, owner.shape)
         }
         var painted = 0
         for (job in jobs) {
             val paper = if (luma(job.top) > luma(job.bottom)) job.top else job.bottom
-            if (draw(canvas, job.text, job.room, paper, job.box.height(), rightToLeft, typeface, job.oval)) painted++
+            val done = draw(canvas, job.text, job.room, paper, job.box.height(), rightToLeft, typeface, job.shape)
+            if (done) painted++
         }
         return painted
     }
@@ -91,7 +96,7 @@ internal object PagePainter {
         val room: Rect,
         val top: Int,
         val bottom: Int,
-        val oval: Boolean,
+        val shape: Path?,
     )
 
     /**
@@ -99,32 +104,80 @@ internal object PagePainter {
      * block leaves the words it covered showing through as a grey smear. The reader's box holds the middle of the
      * old line, not its tails: the fill reaches a little past it, and the room keeps it off the bubble's own border.
      */
-    private fun cover(canvas: Canvas, room: Rect, box: Rect, top: Int, bottom: Int, oval: Boolean) {
+    private fun cover(canvas: Canvas, room: Rect, box: Rect, top: Int, bottom: Int, shape: Path?) {
         val margin = max(2, box.height() / 4)
         val covered = Rect(box).apply { inset(-margin, -margin) }
         canvas.save()
-        if (oval) {
-            canvas.clipPath(ovalOf(room))
-        } else {
-            canvas.clipRect(room)
-        }
+        if (shape != null) canvas.clipPath(shape) else canvas.clipRect(room)
         canvas.drawRect(covered, fill(top, bottom, covered))
         canvas.restore()
     }
 
-    /** Whether the room is the inside of a round bubble, which is drawn as an ellipse rather than a box. */
-    private fun round(room: Rect): Boolean {
-        if (room.width() < 24 || room.height() < 24) return false
-        val shape = room.width().toFloat() / room.height()
-        return shape > 0.75f && shape < 1.35f
+    /**
+     * The inside of the bubble a block sits in, walked row by row from the block's own middle: for every row above
+     * and below it, the run of the same paper around that middle. An oval narrows as it rises, so each row is
+     * narrower than the one under it, and the rows together are the bubble's shape rather than the box around it.
+     */
+    private fun shape(page: Bitmap, box: Rect, paper: Int): Shape? {
+        val middle = box.centerX()
+        val narrowest = max(6, box.width() / 3)
+        val runs = HashMap<Int, IntArray>(box.height() * 3)
+        for (y in box.top..box.bottom) {
+            runs[y] = run(page, y, middle, paper, narrowest) ?: return null
+        }
+        var top = box.top
+        var bottom = box.bottom
+        var y = box.top - 1
+        var steps = 0
+        while (y >= 0 && steps++ < WALK) {
+            val run = run(page, y, middle, paper, narrowest) ?: break
+            runs[y] = run
+            top = y
+            y--
+        }
+        y = box.bottom + 1
+        steps = 0
+        while (y < page.height && steps++ < WALK) {
+            val run = run(page, y, middle, paper, narrowest) ?: break
+            runs[y] = run
+            bottom = y
+            y++
+        }
+        if (bottom - top <= box.height()) return null
+        val lefts = IntArray(bottom - top + 1)
+        val rights = IntArray(bottom - top + 1)
+        var left = page.width
+        var right = 0
+        for (at in top..bottom) {
+            val run = runs[at] ?: return null
+            lefts[at - top] = run[0]
+            rights[at - top] = run[1]
+            left = min(left, run[0])
+            right = max(right, run[1])
+        }
+        val bounds = Rect(left, top, right, bottom)
+        if (bounds.width() < box.width() || bounds.height() < box.height()) return null
+        // The rows are the shape: the left edge down and the right edge back up, closed into one path.
+        val path = Path()
+        path.moveTo(lefts[0].toFloat(), top.toFloat())
+        for (i in lefts.indices) path.lineTo(lefts[i].toFloat(), (top + i).toFloat())
+        for (i in rights.indices.reversed()) path.lineTo(rights[i].toFloat(), (top + i).toFloat())
+        path.close()
+        return Shape(bounds, path)
     }
 
-    private fun ovalOf(room: Rect): Path = Path().apply {
-        addOval(
-            RectF(room.left.toFloat(), room.top.toFloat(), room.right.toFloat(), room.bottom.toFloat()),
-            Path.Direction.CW,
-        )
+    /** One row of the same paper around [middle], or nothing when the row there is not that paper at all. */
+    private fun run(page: Bitmap, y: Int, middle: Int, paper: Int, narrowest: Int): IntArray? {
+        if (!like(at(page, middle, y), paper)) return null
+        var left = middle
+        while (left > 0 && like(at(page, left - 1, y), paper)) left--
+        var right = middle
+        while (right < page.width - 1 && like(at(page, right + 1, y), paper)) right++
+        if (right - left < narrowest) return null
+        return intArrayOf(left, right)
     }
+
+    private class Shape(val bounds: Rect, val path: Path)
 
     /**
      * The part of the bubble the words may use: the same on every side of the block, as far as the bubble goes and
@@ -280,7 +333,7 @@ internal object PagePainter {
         lineHeight: Int,
         rightToLeft: Boolean,
         typeface: Typeface?,
-        oval: Boolean,
+        shape: Path?,
     ): Boolean {
         val paint = TextPaint(Paint.ANTI_ALIAS_FLAG)
         paint.color = if (luma(background) > 140) Color.BLACK else Color.WHITE
@@ -313,7 +366,7 @@ internal object PagePainter {
         canvas.save()
         // The words are cut at the bubble's own shape: nothing of the translation is written on the drawing behind
         // the bubble, however long the line is.
-        if (oval) canvas.clipPath(ovalOf(box)) else canvas.clipRect(box)
+        if (shape != null) canvas.clipPath(shape) else canvas.clipRect(box)
         canvas.translate(box.left.toFloat() + padding, box.top + padding + (height - layout.height) / 2f)
         layout.draw(canvas)
         canvas.restore()
@@ -355,6 +408,9 @@ internal object PagePainter {
     private const val PADDING = 5
     private const val MIN_BOX = 14
     private const val GROW_MIN = 8
+
+    /** How many rows a bubble's shape is walked before it is taken to be the whole page. */
+    private const val WALK = 4_000
     private const val MIN_SIZE = 3.5f
     private const val MAX_SIZE = 72f
 
