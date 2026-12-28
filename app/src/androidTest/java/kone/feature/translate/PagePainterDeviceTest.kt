@@ -149,7 +149,13 @@ class PagePainterDeviceTest {
         val script = PageOcr.script(page)
         val scriptMs = System.currentTimeMillis() - started
         val scripts = if (script == PageScript.LATIN) listOf(script) else listOf(script, PageScript.LATIN)
-        val blocks = BubbleMerge.merge(PageOcr.readAll(page, scripts), script)
+        // The app leaves words that are already in the reader's language alone, and drops a piece of a bubble that
+        // sits inside a larger block: the check reads the page the same way, so the picture is what a reader sees.
+        val merged = BubbleMerge.merge(PageOcr.readAll(page, scripts), script)
+        val blocks = merged.filterNot { block ->
+            val letters = block.text.count { it.isLetter() }
+            letters > 0 && block.text.count { it in '\u0600'..'\u06FF' } * 10 >= letters * 4
+        }
         val ocrMs = System.currentTimeMillis() - started
 
         val before = page.copy(Bitmap.Config.ARGB_8888, false)
