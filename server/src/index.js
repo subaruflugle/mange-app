@@ -188,6 +188,17 @@ export class ProgressStore extends DurableObject {
 	// Yearly accounts and the admin account only, and the answer is the only thing that decides: the app hides
 	// the button, but this is where the line is drawn.
 
+	/**
+	 * One key for one page in one language: a digest of the words themselves, in order. The block numbers are left
+	 * out on purpose, because a page read twice can number its blocks differently and still be the same page.
+	 */
+	async pageKey(lang, lines) {
+		const text = lang + "\u0001" + lines.map((l) => l.text).join("\u0001");
+		const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+		const hex = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+		return "tr:" + hex;
+	}
+
 	async translate(who, payload) {
 		if (!(who.isAdmin || who.pro)) {
 			console.log("translate: refused", JSON.stringify({ plan: who.plan, admin: who.isAdmin }));
@@ -214,6 +225,22 @@ export class ProgressStore extends DurableObject {
 		}
 		console.log("translate: asked", JSON.stringify({ lang, source, blocks: blocks.length, lines: lines.length }));
 		if (lines.length === 0) throw new HttpError(400, "Nothing to translate");
+
+		// The same page comes back again and again: the reader turns away and returns, or opens the chapter a
+		// second time on the same phone, or reads it on another one. The words are the same words, so they are
+		// kept under a key made of the words themselves and given back without asking a provider, and without
+		// counting a chapter: a chapter already read opens at once.
+		const pageId = await this.pageKey(lang, lines);
+		const kept = await this.s.get(pageId);
+		if (kept && Array.isArray(kept.t) && kept.t.length === lines.length) {
+			console.log("translate: kept", JSON.stringify({ lang, lines: lines.length }));
+			return json({
+				ok: true,
+				provider: kept.p || "kept",
+				cached: true,
+				translations: lines.map((l, i) => ({ id: l.id, t: kept.t[i] || "" })),
+			});
+		}
 
 		// The admin account translates without a count; a subscription has five chapters a day, and no more. A
 		// chapter is counted once however many of its pages are translated.
@@ -246,6 +273,8 @@ export class ProgressStore extends DurableObject {
 					// so a bubble never keeps the words the page was printed with.
 					const filled = await this.fillGaps(done.translations, lines, lang, source, name);
 					await this.countChapter(who, chapter);
+					// Kept after the answer is made, so the next ask for this page is answered here instead.
+					await this.s.put(pageId, { p: name, t: filled.map((t) => t.t || "") });
 					const got = filled.filter((t) => t.t).length;
 					console.log(
 						"translate: done " +
