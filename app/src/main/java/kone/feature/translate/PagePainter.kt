@@ -44,13 +44,15 @@ internal object PagePainter {
             val text = lines[block.id]?.trim()?.takeIf { it.isNotEmpty() } ?: continue
             val box = tight(block.box, page)
             if (box.width() < 4 || box.height() < 4) continue
-            // The room the words may use: the bubble itself when the artwork shows where it ends, and never far
-            // from the block, so the words stay in the bubble they were read in. Text that sits in no bubble, a
-            // caption, a sign or a line of narration over the art, is written in its own box and nowhere else.
-            val room = inside(page, box)?.let { near(box, it) } ?: box
-            // The bubble's own colour is read before anything is painted, so a neighbour's fill is never mistaken
-            // for it.
-            jobs.add(Job(block.id, text, box, room, edgeColour(page, room)))
+            // The paper the block sits on is read first, from the ring just outside the words, where the bubble's
+            // own border and its shadow never reach: a white bubble gives white, a dark green one its dark green.
+            val paper = paper(page, box)
+            // The room the words may use: the inside of the bubble the block sits in, found by walking out from the
+            // block while the page still shows that same paper. A bubble's words then have the whole bubble to be
+            // written in, at the size the original had, instead of the few pixels the block itself covers. Text
+            // that sits in no bubble, a caption or a line of narration over the art, stops at the drawing.
+            val room = inside(page, box, paper) ?: near(box, inside(page, box, LIGHT) ?: box)
+            jobs.add(Job(block.id, text, box, room, paper))
         }
         // Every old word goes first, and only then is anything written: a fill drawn after a translation would
         // wipe the edge of it, and a word left outside every fill would show beside its own translation.
@@ -115,31 +117,50 @@ internal object PagePainter {
         bottom = min(page.height, bottom)
     }
 
-    // The colours just outside the box, which are what the box has to be filled with.
-    // The colour of the paper the words sit on: read from the ring just inside the room's own edge, where no word
-    // ever reaches, so a white bubble gives white and a dark one gives its dark.
-    private fun edgeColour(page: Bitmap, room: Rect): Int {
-        val points = ArrayList<Int>(512)
-        val step = max(1, room.width() / 24)
-        var x = room.left + 1
-        while (x < room.right - 1) {
-            points.add(at(page, x, room.top + 1))
-            points.add(at(page, x, room.bottom - 1))
+    /**
+     * The colour of the paper the words sit on, read from the ring just outside the block, where no letter reaches
+     * and the bubble's own border and shadow are still far away: a white bubble gives its white and a dark one its
+     * dark, whatever is drawn behind the bubble.
+     */
+    private fun paper(page: Bitmap, box: Rect): Int {
+        val ring = ArrayList<Int>(128)
+        val out = max(3, box.height() / 3)
+        val step = max(1, box.width() / 16)
+        var x = box.left
+        while (x <= box.right) {
+            ring.add(at(page, x, box.top - out))
+            ring.add(at(page, x, box.bottom + out))
             x += step
         }
-        var y = room.top + 1
-        while (y < room.bottom - 1) {
-            points.add(at(page, room.left + 1, y))
-            points.add(at(page, room.right - 1, y))
+        var y = box.top
+        while (y <= box.bottom) {
+            ring.add(at(page, box.left - out, y))
+            ring.add(at(page, box.right + out, y))
             y += step
         }
-        // The ring touches the bubble's own border, which is darker than the paper: on a light bubble the fill is
-        // the brightest colour found, and on a dark one the darkest, so the fill is the paper and never its edge.
-        val all = points.toIntArray()
-        if (all.isEmpty()) return Color.WHITE
-        val sorted = all.sortedBy { luma(it) }
-        val middle = luma(sorted[sorted.size / 2])
-        return if (middle > 128) sorted.last() else sorted.first()
+        val found = dominantOf(ring.toIntArray())
+        // The ring lands on the letters' own shadow when the block is tight around them: a very dark paper with a
+        // light bubble around it is the bubble's border, not the paper, and the ring is read again further out.
+        return if (luma(found) < DARK_PAPER) lighten(page, box, found) else found
+    }
+
+    /** The brightest paper near the block, for a block whose ring landed on its own outline. */
+    private fun lighten(page: Bitmap, box: Rect, fallback: Int): Int {
+        val out = max(6, box.height())
+        val found = ArrayList<Int>(64)
+        var x = box.left
+        while (x <= box.right) {
+            found.add(at(page, x, box.top - out))
+            found.add(at(page, x, box.bottom + out))
+            x += max(1, box.width() / 16)
+        }
+        var y = box.top
+        while (y <= box.bottom) {
+            found.add(at(page, box.left - out, y))
+            found.add(at(page, box.right + out, y))
+            y += max(1, box.height() / 16)
+        }
+        return found.maxByOrNull { luma(it) } ?: fallback
     }
 
     private fun fill(colour: Int): Paint = Paint().apply {
@@ -153,45 +174,52 @@ internal object PagePainter {
     // paper. It stops at the bubble's border, at a bar inside the bubble, and at the drawing, so a slanted bubble's
     // box no longer decides where the words go. Null when the growth never meets an edge, which is what a line of
     // noise on blank paper looks like.
-    internal fun inside(page: Bitmap, box: Rect): Rect? {
+    internal fun inside(page: Bitmap, box: Rect, paper: Int = LIGHT): Rect? {
         var left = box.left
         var right = box.right
         var top = box.top
         var bottom = box.bottom
         val guard = page.width + page.height
         var steps = 0
-        while (left > 0 && steps++ < guard && columnEmpty(page, left - 1, top, bottom)) left--
+        while (left > 0 && steps++ < guard && columnPaper(page, left - 1, top, bottom, paper)) left--
         steps = 0
-        while (right < page.width - 1 && steps++ < guard && columnEmpty(page, right + 1, top, bottom)) right++
+        while (right < page.width - 1 && steps++ < guard && columnPaper(page, right + 1, top, bottom, paper)) right++
         steps = 0
-        while (top > 0 && steps++ < guard && rowEmpty(page, top - 1, left, right)) top--
+        while (top > 0 && steps++ < guard && rowPaper(page, top - 1, left, right, paper)) top--
         steps = 0
-        while (bottom < page.height - 1 && steps++ < guard && rowEmpty(page, bottom + 1, left, right)) bottom++
+        while (bottom < page.height - 1 && steps++ < guard && rowPaper(page, bottom + 1, left, right, paper)) bottom++
         val found = Rect(left, top, right, bottom)
         if (found.width() < box.width() || found.height() < box.height()) return null
         if (found.width() >= page.width - 2 || found.height() >= page.height - 2) return null
         return found
     }
 
-    private fun columnEmpty(page: Bitmap, x: Int, top: Int, bottom: Int): Boolean {
+    private fun columnPaper(page: Bitmap, x: Int, top: Int, bottom: Int, paper: Int): Boolean {
         var y = top
         while (y <= bottom) {
-            if (!empty(page, x, y)) return false
+            if (!like(at(page, x, y), paper)) return false
             y += max(1, (bottom - top) / 40)
         }
         return true
     }
 
-    private fun rowEmpty(page: Bitmap, y: Int, left: Int, right: Int): Boolean {
+    private fun rowPaper(page: Bitmap, y: Int, left: Int, right: Int, paper: Int): Boolean {
         var x = left
         while (x <= right) {
-            if (!empty(page, x, y)) return false
+            if (!like(at(page, x, y), paper)) return false
             x += max(1, (right - left) / 40)
         }
         return true
     }
 
-    private fun empty(page: Bitmap, x: Int, y: Int): Boolean = luma(at(page, x, y)) > LIGHT
+    /** Whether a pixel is the same paper as the block sits on, near enough for a bubble's own shading. */
+    private fun like(colour: Int, paper: Int): Boolean {
+        if (paper == LIGHT) return luma(colour) > LIGHT
+        val dr = Color.red(colour) - Color.red(paper)
+        val dg = Color.green(colour) - Color.green(paper)
+        val db = Color.blue(colour) - Color.blue(paper)
+        return dr * dr + dg * dg + db * db <= PAPER_TOLERANCE
+    }
 
     private fun at(page: Bitmap, x: Int, y: Int): Int =
         page.getPixel(x.coerceIn(0, page.width - 1), y.coerceIn(0, page.height - 1))
@@ -295,7 +323,13 @@ internal object PagePainter {
     private const val MIN_BOX = 14
     private const val GROW_MIN = 8
     private const val MIN_SIZE = 3.5f
-    private const val MAX_SIZE = 48f
+    private const val MAX_SIZE = 72f
+
+    /** How far a pixel may sit from the block's paper and still be that paper. */
+    private const val PAPER_TOLERANCE = 2_000
+
+    /** Under this the ring found an outline rather than paper. */
+    private const val DARK_PAPER = 40
 
     /** How far the fill's edge fades, in pixels. */
     private const val FEATHER = 3.5f
