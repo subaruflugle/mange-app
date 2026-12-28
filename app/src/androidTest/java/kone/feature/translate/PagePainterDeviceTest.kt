@@ -204,13 +204,13 @@ class PagePainterDeviceTest {
         save(before, File(out, "$name-before.png"))
         save(page, File(out, "$name-after.png"))
 
-        val rooms = blocks.map { it.box to PagePainter.inside(before, it.box) }
+        val rooms = blocks.map { it.box to PagePainter.describe(before, it.box) }
         val counters = Counters(
             script, blocks.size, lines.size, painted, scriptMs, ocrMs, paintMs, blocks,
             left = again.size, swept = swept, sweepMs = sweepMs, sweepWords = again.map { it.text },
         )
         File(out, "$name-counters.txt").writeText(
-            counters.toString() + rooms.joinToString("\n") { (box, room) -> "room $box -> ${room ?: "none"}" } + "\n",
+            counters.toString() + rooms.joinToString("\n") { (box, room) -> "room $box -> $room" } + "\n",
         )
         println(counters)
         page.recycle()
