@@ -6,7 +6,9 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.text.Layout
@@ -58,23 +60,25 @@ internal object PagePainter {
             // words to the paper below them, so the patch it makes has the bubble's own shading in it.
             val top = band(page, box.left, box.right, box.top - max(3, box.height() / 3))
             val bottom = band(page, box.left, box.right, box.bottom + max(3, box.height() / 3))
-            jobs.add(Job(block.id, text, box, room, top, bottom))
+            // A bubble is drawn as a shape, not as a box: a round one is an ellipse, and words that reach past it
+            // are cut at the shape instead of being written on the drawing behind the bubble.
+            jobs.add(Job(block.id, text, box, room, top, bottom, round(room)))
         }
         // Every old word goes first, and only then is anything written: a fill drawn after a translation would
         // wipe the edge of it, and a word left outside every fill would show beside its own translation.
-        for (job in jobs) cover(canvas, job.room, job.box, job.top, job.bottom)
+        for (job in jobs) cover(canvas, job.room, job.box, job.top, job.bottom, job.oval)
         val written = jobs.mapTo(HashSet()) { it.id }
         for (block in blocks) {
             if (block.id in written) continue
             // A piece of the same bubble the translation did not take: its words are under the new ones, so they
             // go too instead of showing beside them.
             val owner = jobs.firstOrNull { it.room.contains(block.box.centerX(), block.box.centerY()) } ?: continue
-            cover(canvas, owner.room, tight(block.box, page), owner.top, owner.bottom)
+            cover(canvas, owner.room, tight(block.box, page), owner.top, owner.bottom, owner.oval)
         }
         var painted = 0
         for (job in jobs) {
             val paper = if (luma(job.top) > luma(job.bottom)) job.top else job.bottom
-            if (draw(canvas, job.text, job.room, paper, job.box.height(), rightToLeft, typeface)) painted++
+            if (draw(canvas, job.text, job.room, paper, job.box.height(), rightToLeft, typeface, job.oval)) painted++
         }
         return painted
     }
@@ -87,6 +91,7 @@ internal object PagePainter {
         val room: Rect,
         val top: Int,
         val bottom: Int,
+        val oval: Boolean,
     )
 
     /**
@@ -94,13 +99,31 @@ internal object PagePainter {
      * block leaves the words it covered showing through as a grey smear. The reader's box holds the middle of the
      * old line, not its tails: the fill reaches a little past it, and the room keeps it off the bubble's own border.
      */
-    private fun cover(canvas: Canvas, room: Rect, box: Rect, top: Int, bottom: Int) {
+    private fun cover(canvas: Canvas, room: Rect, box: Rect, top: Int, bottom: Int, oval: Boolean) {
         val margin = max(2, box.height() / 4)
         val covered = Rect(box).apply { inset(-margin, -margin) }
         canvas.save()
-        canvas.clipRect(room)
+        if (oval) {
+            canvas.clipPath(ovalOf(room))
+        } else {
+            canvas.clipRect(room)
+        }
         canvas.drawRect(covered, fill(top, bottom, covered))
         canvas.restore()
+    }
+
+    /** Whether the room is the inside of a round bubble, which is drawn as an ellipse rather than a box. */
+    private fun round(room: Rect): Boolean {
+        if (room.width() < 24 || room.height() < 24) return false
+        val shape = room.width().toFloat() / room.height()
+        return shape > 0.75f && shape < 1.35f
+    }
+
+    private fun ovalOf(room: Rect): Path = Path().apply {
+        addOval(
+            RectF(room.left.toFloat(), room.top.toFloat(), room.right.toFloat(), room.bottom.toFloat()),
+            Path.Direction.CW,
+        )
     }
 
     /**
@@ -257,6 +280,7 @@ internal object PagePainter {
         lineHeight: Int,
         rightToLeft: Boolean,
         typeface: Typeface?,
+        oval: Boolean,
     ): Boolean {
         val paint = TextPaint(Paint.ANTI_ALIAS_FLAG)
         paint.color = if (luma(background) > 140) Color.BLACK else Color.WHITE
@@ -287,6 +311,9 @@ internal object PagePainter {
             layoutOf(text, paint, width, direction, maxLines(height, paint), ellipsize = true)
         }
         canvas.save()
+        // The words are cut at the bubble's own shape: nothing of the translation is written on the drawing behind
+        // the bubble, however long the line is.
+        if (oval) canvas.clipPath(ovalOf(box)) else canvas.clipRect(box)
         canvas.translate(box.left.toFloat() + padding, box.top + padding + (height - layout.height) / 2f)
         layout.draw(canvas)
         canvas.restore()
