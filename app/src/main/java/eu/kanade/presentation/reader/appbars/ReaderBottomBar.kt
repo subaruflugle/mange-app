@@ -38,10 +38,6 @@ fun ReaderBottomBar(
     onClickOrientation: () -> Unit,
     cropEnabled: Boolean,
     onClickCropBorder: () -> Unit,
-    translateVisible: Boolean,
-    translateOn: Boolean,
-    onClickTranslate: () -> Unit,
-    onLongClickTranslate: () -> Unit,
     onClickSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -70,22 +66,6 @@ fun ReaderBottomBar(
                 imageVector = if (cropEnabled) MaterialSymbols.Rounded.Crop else CustomMaterialSymbols.Rounded.CropOff,
                 contentDescription = stringResource(MR.strings.pref_crop_borders),
             )
-        }
-
-        if (translateVisible) {
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .combinedClickable(onClick = onClickTranslate, onLongClick = onLongClickTranslate),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_translate),
-                    contentDescription = stringResource(MR.strings.translate),
-                    tint = if (translateOn) MaterialTheme.colorScheme.primary else LocalContentColor.current,
-                )
-            }
         }
 
         IconButton(onClick = onClickSettings) {

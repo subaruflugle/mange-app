@@ -14,7 +14,6 @@ import eu.kanade.tachiyomi.ui.reader.viewer.ReaderPageErrorView
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderPageImageView
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderProgressIndicator
 import eu.kanade.tachiyomi.ui.reader.viewer.processStripImage
-import eu.kanade.tachiyomi.ui.reader.viewer.translatedStream
 import eu.kanade.tachiyomi.util.system.dpToPx
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -182,7 +181,7 @@ class WebtoonPageHolder(
         progressIndicator.setProgress(0)
 
         val current = page ?: return
-        val streamFn = translatedStream(context, current) ?: current.stream ?: return
+        val streamFn = current.stream ?: return
 
         try {
             val buffer = withContext(Dispatchers.IO) { streamFn().use { Buffer().readFrom(it) } }

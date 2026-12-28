@@ -18,12 +18,7 @@ new_sqlite_classes = ["ProgressStore"]
 # PROGRESS_KEY is a secret, set by the deploy workflow from the GitHub secret of the same name. The accounts
 # server sends it when an account is deleted, so the data here goes with the account.
 
-# Translation runs on the account's own Workers AI: the model is picked in src/index.js and the plan decides who
-# may ask for it, so no key ever leaves the server.
-[ai]
-binding = "AI"
-
-# The worker's own log lines are kept, so a page that did not translate can be asked why.
+# The worker's own log lines are kept, so a request that went wrong can be asked why.
 [observability]
 enabled = true
 head_sampling_rate = 1

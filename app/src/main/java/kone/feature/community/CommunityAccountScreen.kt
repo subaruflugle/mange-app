@@ -267,17 +267,6 @@ private fun SubscriptionPlans() {
         textAlign = TextAlign.Start,
         modifier = Modifier.fillMaxWidth(),
     )
-    Text(
-        text = stringResource(
-            MR.strings.community_pro_translate,
-            stringResource(MR.strings.community_pro_translate_limit),
-        ),
-        style = MaterialTheme.typography.bodyMedium,
-        textAlign = TextAlign.Start,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = MaterialTheme.padding.small),
-    )
     PlanCard(
         title = stringResource(MR.strings.community_plan_monthly),
         onClick = { uriHandler.openUri(TELEGRAM_URL) },
