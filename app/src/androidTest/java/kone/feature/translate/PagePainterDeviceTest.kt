@@ -208,7 +208,7 @@ class PagePainterDeviceTest {
         save(sheet(before, blocks, "source"), File(out, "$name-before.png"))
         save(sheet(page, blocks, "written"), File(out, "$name-after.png"))
 
-        val rooms = blocks.map { it.box to (PagePainter.inside(before, it.box)?.toString() ?: "none") }
+        val rooms = blocks.map { it.box to PagePainter.describe(before, it.box) }
         val counters = Counters(
             script, blocks.size, lines.size, painted, scriptMs, ocrMs, paintMs, blocks,
             left = again.size, swept = swept, sweepMs = sweepMs, sweepWords = again.map { it.text },
