@@ -155,7 +155,16 @@ class PagePainterDeviceTest {
         // another's words without it being plain to see.
         val lines = blocks.associate { block -> block.id to "$name#${block.id}: " + said[block.id % said.size] }
         val paintStarted = System.currentTimeMillis()
-        val painted = PagePainter.paint(page, blocks, lines, rightToLeft = true, typeface = face)
+        // The painter hands back the bubbles it wrote in; the check keeps them the way the app does.
+        val writtenBoxes = ArrayList<Rect>()
+        val painted = PagePainter.paint(
+            page,
+            blocks,
+            lines,
+            rightToLeft = true,
+            typeface = face,
+            written = writtenBoxes,
+        )
         val paintMs = System.currentTimeMillis() - paintStarted
 
         // What the first reading missed is read again the way the app does it after painting: the page is read
@@ -163,9 +172,6 @@ class PagePainterDeviceTest {
         // was just written is taken as a block of its own. Nothing found that way is read once more at twice the
         // width, which is how a sound effect drawn large is caught.
         val sweepStarted = System.currentTimeMillis()
-        val writtenBoxes = blocks.map { block ->
-            Rect(block.box).apply { inset(-maxOf(8, block.box.width() / 2), -maxOf(8, block.box.height() * 3 / 5)) }
-        }
         fun leftovers(found: List<PageBlock>): List<PageBlock> = found.filter { block ->
             val letters = block.text.count { it.isLetter() }
             val mine = block.text.count { it in '\u0600'..'\u06FF' }
