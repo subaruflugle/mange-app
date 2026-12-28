@@ -291,18 +291,16 @@ class TranslationController(
             // decoded page is many times the size of the bytes it came from.
             val canvas = read.page ?: decode(bytes, shrink = !read.full) ?: return@withContext null
             try {
-                // The places the translation was written in, as the painter found them: the whole bubble each time,
-                // so reading the page again never takes its own writing for words of the page.
-                val written = ArrayList<Rect>()
                 PagePainter.paint(
                     page = canvas,
                     blocks = read.blocks,
                     lines = lines,
                     rightToLeft = language in RIGHT_TO_LEFT,
                     typeface = typeface,
-                    written = written,
                 )
-                synchronized(guard) { painted[key] = written }
+                // The page keeps the places it now carries the translation in, so reading it again later knows
+                // what is its own writing and not words of the page.
+                synchronized(guard) { painted[key] = read.blocks.map { area(it.box) } }
                 val saved = save(canvas, key) ?: return@withContext null
                 Built(saved, read.script)
             } finally {
@@ -345,17 +343,15 @@ class TranslationController(
                     "words=${blocks.map { it.text.take(24) }}",
             )
             if (lines.isEmpty()) return wrote
-            val drawn = ArrayList<Rect>()
             PagePainter.paint(
                 page = page,
                 blocks = blocks,
                 lines = lines,
                 rightToLeft = language in RIGHT_TO_LEFT,
                 typeface = typeface,
-                written = drawn,
             )
             wrote = true
-            written.addAll(drawn)
+            blocks.forEach { written.add(area(it.box)) }
             // Nothing was gained: the rest of the page reads the same way and would be read for nothing.
             if (lines.size < blocks.size) return wrote
         }

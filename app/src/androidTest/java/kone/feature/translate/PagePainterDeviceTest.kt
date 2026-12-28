@@ -155,16 +155,10 @@ class PagePainterDeviceTest {
         // another's words without it being plain to see.
         val lines = blocks.associate { block -> block.id to "$name#${block.id}: " + said[block.id % said.size] }
         val paintStarted = System.currentTimeMillis()
-        // The painter hands back the bubbles it wrote in; the check keeps them the way the app does.
-        val writtenBoxes = ArrayList<Rect>()
-        val painted = PagePainter.paint(
-            page,
-            blocks,
-            lines,
-            rightToLeft = true,
-            typeface = face,
-            written = writtenBoxes,
-        )
+        val painted = PagePainter.paint(page, blocks, lines, rightToLeft = true, typeface = face)
+        val writtenBoxes = blocks.map { block ->
+            Rect(block.box).apply { inset(-maxOf(8, block.box.width() / 2), -maxOf(8, block.box.height() * 3 / 5)) }
+        }
         val paintMs = System.currentTimeMillis() - paintStarted
 
         // What the first reading missed is read again the way the app does it after painting: the page is read
@@ -210,7 +204,7 @@ class PagePainterDeviceTest {
         save(before, File(out, "$name-before.png"))
         save(page, File(out, "$name-after.png"))
 
-        val rooms = blocks.map { it.box to PagePainter.describe(before, it.box) }
+        val rooms = blocks.map { it.box to (PagePainter.inside(before, it.box)?.toString() ?: "none") }
         val counters = Counters(
             script, blocks.size, lines.size, painted, scriptMs, ocrMs, paintMs, blocks,
             left = again.size, swept = swept, sweepMs = sweepMs, sweepWords = again.map { it.text },
