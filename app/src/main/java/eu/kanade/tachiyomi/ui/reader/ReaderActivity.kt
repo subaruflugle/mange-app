@@ -312,7 +312,7 @@ class ReaderActivity : BaseActivity() {
                     runCatching { communityApi.account() }
                 }
 
-                // The page on screen is translated first; the pages around it follow behind, one at a time.
+                // The page on screen is translated first; the rest of the chapter follows behind it.
                 LaunchedEffect(state.currentPage, translateOn, state.currentChapter?.chapter?.id) {
                     if (!translateOn) return@LaunchedEffect
                     val chapter = state.currentChapter ?: return@LaunchedEffect
@@ -1183,4 +1183,3 @@ private fun viewerColorFilter(grayscale: Boolean, invertedColors: Boolean): Colo
 
 private const val NANOS_PER_SECOND = 1_000_000_000f
 
-/** How many pages after the one on screen are translated ahead of the reader. */
