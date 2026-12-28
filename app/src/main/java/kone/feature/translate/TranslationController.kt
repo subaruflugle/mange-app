@@ -73,6 +73,9 @@ class TranslationController(
     /** Pages a worker has taken, and pages that finished: a page asked for again meanwhile is not built twice. */
     private val inFlight = HashSet<Int>()
     private val built = HashSet<Int>()
+
+    /** The places on each page that carry the translation, so the page is never read back into itself. */
+    private val painted = HashMap<String, List<Rect>>()
     private val scripts = mutableMapOf<Long, PageScript>()
     private val guard = Any()
     private val detecting = Mutex()
@@ -294,6 +297,9 @@ class TranslationController(
                     rightToLeft = language in RIGHT_TO_LEFT,
                     typeface = typeface,
                 )
+                // The page keeps the places it now carries the translation in, so reading it again later knows
+                // what is its own writing and not words of the page.
+                synchronized(guard) { painted[key] = read.blocks.map { Rect(it.box) } }
                 val saved = save(canvas, key) ?: return@withContext null
                 Built(saved, read.script)
             } finally {
@@ -309,16 +315,19 @@ class TranslationController(
      * at most [SWEEP_PASSES] times: a page whose letters no model can read is logged and left, rather than read
      * again and again.
      */
-    private suspend fun sweep(index: Int, page: Bitmap, script: PageScript): Boolean {
+    private suspend fun sweep(index: Int, page: Bitmap, script: PageScript, written: MutableList<Rect>): Boolean {
         var wrote = false
+        // What is already written on the page: the words just painted, and anything painted since. A block that
+        // sits on top of them is the translation itself read back, and translating it again would write the same
+        // words a second time over the first.
         repeat(SWEEP_PASSES) { pass ->
             val found = readAll(page, scriptsFor(script))
-            var left = found.filter { hasWords(it.text) && !looksWritten(it.text) }
+            var left = found.filter { hasWords(it.text) && !looksWritten(it.text) && !written(written, it.box) }
             if (left.isEmpty()) {
                 // A sound effect drawn large in a decorated face is often too small for the reader at the size the
                 // page is shown: the page is read once more, twice as wide, and what it finds is brought back to the
                 // page it came from.
-                left = larger(page, scriptsFor(script), script)
+                left = larger(page, scriptsFor(script), script).filter { !written(written, it.box) }
                 if (left.isEmpty()) {
                     if (pass == 0) Log.d(TAG, "page $index: sweep found nothing left")
                     return wrote
@@ -341,6 +350,7 @@ class TranslationController(
                 typeface = typeface,
             )
             wrote = true
+            blocks.forEach { written.add(Rect(it.box)) }
             // Nothing was gained: the rest of the page reads the same way and would be read for nothing.
             if (lines.size < blocks.size) return wrote
         }
@@ -357,7 +367,9 @@ class TranslationController(
             val page = decode(runCatching { file.readBytes() }.getOrNull() ?: return@withContext false, shrink = false)
                 ?: return@withContext false
             try {
-                if (!sweep(index, page, script)) return@withContext false
+                val written = synchronized(guard) { painted[key] }?.toMutableList() ?: ArrayList()
+                if (!sweep(index, page, script, written)) return@withContext false
+                synchronized(guard) { painted[key] = written }
                 save(page, key) != null
             } finally {
                 page.recycle()
@@ -390,6 +402,22 @@ class TranslationController(
         } finally {
             wide.recycle()
         }
+    }
+
+    /**
+     * Whether a block sits where something has already been written: the middle of it is inside a written block, or
+     * most of it is. Such a block is the translation read back, not words of the page.
+     */
+    private fun written(written: List<Rect>, box: Rect): Boolean {
+        for (rect in written) {
+            if (rect.contains(box.centerX(), box.centerY())) return true
+            val across = max(0, min(box.right, rect.right) - max(box.left, rect.left)).toLong()
+            val down = max(0, min(box.bottom, rect.bottom) - max(box.top, rect.top)).toLong()
+            val shared = across * down
+            val area = box.width().toLong() * box.height()
+            if (area > 0 && shared * 10 >= area * 4) return true
+        }
+        return false
     }
 
     /** Whether a block is already in the reader's language: the translation just written is not read again. */

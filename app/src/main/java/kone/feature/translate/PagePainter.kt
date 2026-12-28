@@ -335,7 +335,7 @@ internal object PagePainter {
     private const val PAPER_TOLERANCE = 2_000
 
     /** How far the fill's edge fades, in pixels. */
-    private const val FEATHER = 3.5f
+    private const val FEATHER = 12f
 
     // What counts as empty paper.
     private const val LIGHT = 205
