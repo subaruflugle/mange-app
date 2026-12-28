@@ -16,6 +16,9 @@ import java.io.File
 /**
  * Pages read and painted on the phone itself by the reader's own code, and kept as pictures.
  *
+ * Every page here is a source page, in its own language and not translated before: a page that already carries a
+ * translation cannot show what the app does with it, and a picture of one is worse than no picture at all.
+ *
  * One page is dialogue in four bubbles, the other a cover with a title and a drawing. The text is found by the
  * same reader the app uses and written back with the app's own painter and font; the words are fixed here because
  * the test machine has no account to translate with. What it reports is what a reader would want to know: how
@@ -88,20 +91,6 @@ class PagePainterDeviceTest {
     }
 
     /** The pages a reader sent in from a phone, where the words landed in the wrong bubble. */
-    @Test
-    fun aPageFromTheAppKeepsEveryBubbleInItsOwnPlace() = runBlocking {
-        val counters = page("page-user-3.jpg", "user3")
-        assertTrue("the page's text was not found: $counters", counters.read >= 1)
-        assertEquals("a block of text was left unpainted: $counters", counters.read, counters.painted)
-    }
-
-    @Test
-    fun aSecondPageFromTheAppKeepsEveryBubbleInItsOwnPlace() = runBlocking {
-        val counters = page("page-user-2.jpg", "user2")
-        assertTrue("the page's text was not found: $counters", counters.read >= 1)
-        assertEquals("a block of text was left unpainted: $counters", counters.read, counters.painted)
-    }
-
     @Test
     fun aCoverWithATitleComesOutTranslated() = runBlocking {
         val counters = page("page-cover.jpg", "cover")
