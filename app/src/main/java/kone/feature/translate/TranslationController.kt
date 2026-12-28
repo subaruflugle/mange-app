@@ -412,13 +412,23 @@ class TranslationController(
     private fun written(written: List<Rect>, box: Rect): Boolean {
         for (rect in written) {
             if (rect.contains(box.centerX(), box.centerY())) return true
-            val across = max(0, min(box.right, rect.right) - max(box.left, rect.left)).toLong()
-            val down = max(0, min(box.bottom, rect.bottom) - max(box.top, rect.top)).toLong()
-            val shared = across * down
-            val area = box.width().toLong() * box.height()
-            if (area > 0 && shared * 10 >= area * 4) return true
+            // Any overlap at all: a piece of a block that has already been written on is that block's own words.
+            if (Rect.intersects(rect, box)) return true
         }
         return false
+    }
+
+    /**
+     * The blocks with the pieces that sit inside a larger one dropped, so one piece of a bubble is not written over
+     * the whole of it. Blocks that only touch at their edges are different words and are both kept.
+     */
+    private fun apart(blocks: List<PageBlock>): List<PageBlock> {
+        val kept = ArrayList<PageBlock>(blocks.size)
+        for (block in blocks.sortedByDescending { it.box.width().toLong() * it.box.height() }) {
+            val inside = kept.any { it.box.contains(block.box.centerX(), block.box.centerY()) }
+            if (!inside) kept.add(block)
+        }
+        return kept.sortedBy { it.box.top }.mapIndexed { i, block -> block.copy(id = i) }
     }
 
     /** Whether a block is already in the reader's language: the translation just written is not read again. */
@@ -576,7 +586,13 @@ class TranslationController(
                 return null
             }
             // The reader splits one bubble into several pieces: they are translated and written as one.
-            val merged = BubbleMerge.merge(blocks, script)
+            var merged = BubbleMerge.merge(blocks, script)
+            // Words already in the reader's language are left alone: a page that has been translated before, by an
+            // older version or by a chapter that came translated, is not written on a second time.
+            merged = merged.filterNot { looksWritten(it.text) }
+            // Two pieces of the same bubble that overlap are one block: painted apart, they would be written over
+            // each other and neither could be read.
+            merged = apart(merged)
             Log.d(TAG, "page $index: read=${merged.size} ocrMs=${System.currentTimeMillis() - started}")
             if (keep) handed = true
             return Read(script, merged, full, started, if (keep) page else null)
