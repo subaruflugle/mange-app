@@ -1,8 +1,8 @@
 package kone.feature.translate
 
 import android.graphics.Bitmap
-import android.graphics.Rect
 import android.graphics.BitmapFactory
+import android.graphics.Rect
 import android.graphics.Typeface
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -174,7 +174,12 @@ class PagePainterDeviceTest {
         var again = leftovers(PageOcr.readAll(page, scripts))
         if (again.isEmpty() && page.width < 1600) {
             val factor = minOf(2f, 1600f / page.width)
-            val wide = Bitmap.createScaledBitmap(page, (page.width * factor).toInt(), (page.height * factor).toInt(), true)
+            val wide = Bitmap.createScaledBitmap(
+                page,
+                (page.width * factor).toInt(),
+                (page.height * factor).toInt(),
+                true,
+            )
             again = leftovers(PageOcr.readAll(wide, scripts)).map { block ->
                 block.copy(
                     box = Rect(
