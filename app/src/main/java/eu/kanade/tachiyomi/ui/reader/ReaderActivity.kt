@@ -1182,4 +1182,3 @@ private fun viewerColorFilter(grayscale: Boolean, invertedColors: Boolean): Colo
 }
 
 private const val NANOS_PER_SECOND = 1_000_000_000f
-
