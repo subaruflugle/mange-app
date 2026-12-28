@@ -141,10 +141,14 @@ internal object PagePainter {
             if (kotlin.math.abs(luma(here) - shade) > TOLERANCE) return false
             // A line: a border, an outline, the edge of a drawing. The fill stops at it even when its colour is the
             // paper's, which is what keeps a white bubble on a white page from spreading over the whole page.
-            val across = kotlin.math.abs(luma(at(page, window.left + x + 1, window.top + y)) -
-                luma(at(page, window.left + x - 1, window.top + y)))
-            val down = kotlin.math.abs(luma(at(page, window.left + x, window.top + y + 1)) -
-                luma(at(page, window.left + x, window.top + y - 1)))
+            val across = kotlin.math.abs(
+                luma(at(page, window.left + x + 1, window.top + y)) -
+                    luma(at(page, window.left + x - 1, window.top + y)),
+            )
+            val down = kotlin.math.abs(
+                luma(at(page, window.left + x, window.top + y + 1)) -
+                    luma(at(page, window.left + x, window.top + y - 1)),
+            )
             return across + down < EDGE
         }
         val filled = java.util.BitSet(width * height)
