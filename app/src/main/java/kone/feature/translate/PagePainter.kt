@@ -3,9 +3,11 @@ package kone.feature.translate
 import android.graphics.Bitmap
 import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
+import android.graphics.LinearGradient
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.text.Layout
 import android.text.StaticLayout
@@ -52,40 +54,52 @@ internal object PagePainter {
             // written in, at the size the original had, instead of the few pixels the block itself covers. Text
             // that sits in no bubble, a caption or a line of narration over the art, stops at the drawing.
             val room = inside(page, box, paper) ?: near(box, inside(page, box, LIGHT) ?: box)
-            jobs.add(Job(block.id, text, box, room, paper))
+            // A bubble is often shaded, darker at one end than the other: the fill runs from the paper above the
+            // words to the paper below them, so the patch it makes has the bubble's own shading in it.
+            val top = band(page, box.left, box.right, box.top - max(3, box.height() / 3))
+            val bottom = band(page, box.left, box.right, box.bottom + max(3, box.height() / 3))
+            jobs.add(Job(block.id, text, box, room, top, bottom))
         }
         // Every old word goes first, and only then is anything written: a fill drawn after a translation would
         // wipe the edge of it, and a word left outside every fill would show beside its own translation.
-        for (job in jobs) cover(canvas, job.room, job.box, job.background)
+        for (job in jobs) cover(canvas, job.room, job.box, job.top, job.bottom)
         val written = jobs.mapTo(HashSet()) { it.id }
         for (block in blocks) {
             if (block.id in written) continue
             // A piece of the same bubble the translation did not take: its words are under the new ones, so they
             // go too instead of showing beside them.
             val owner = jobs.firstOrNull { it.room.contains(block.box.centerX(), block.box.centerY()) } ?: continue
-            cover(canvas, owner.room, tight(block.box, page), owner.background)
+            cover(canvas, owner.room, tight(block.box, page), owner.top, owner.bottom)
         }
         var painted = 0
         for (job in jobs) {
-            if (draw(canvas, job.text, job.room, job.background, job.box.height(), rightToLeft, typeface)) painted++
+            val paper = if (luma(job.top) > luma(job.bottom)) job.top else job.bottom
+            if (draw(canvas, job.text, job.room, paper, job.box.height(), rightToLeft, typeface)) painted++
         }
         return painted
     }
 
     /** One translation waiting to be written: where it goes, and the paper under it. */
-    private class Job(val id: Int, val text: String, val box: Rect, val room: Rect, val background: Int)
+    private class Job(
+        val id: Int,
+        val text: String,
+        val box: Rect,
+        val room: Rect,
+        val top: Int,
+        val bottom: Int,
+    )
 
     /**
      * The old words go under a flat fill of the bubble's own colour, kept inside the room: a blurred copy of the
      * block leaves the words it covered showing through as a grey smear. The reader's box holds the middle of the
      * old line, not its tails: the fill reaches a little past it, and the room keeps it off the bubble's own border.
      */
-    private fun cover(canvas: Canvas, room: Rect, box: Rect, background: Int) {
+    private fun cover(canvas: Canvas, room: Rect, box: Rect, top: Int, bottom: Int) {
         val margin = max(2, box.height() / 4)
         val covered = Rect(box).apply { inset(-margin, -margin) }
         canvas.save()
         canvas.clipRect(room)
-        canvas.drawRect(covered, fill(background))
+        canvas.drawRect(covered, fill(top, bottom, covered))
         canvas.restore()
     }
 
@@ -138,36 +152,39 @@ internal object PagePainter {
             ring.add(at(page, box.right + out, y))
             y += step
         }
-        val found = dominantOf(ring.toIntArray())
-        // The ring lands on the letters' own shadow when the block is tight around them: a very dark paper with a
-        // light bubble around it is the bubble's border, not the paper, and the ring is read again further out.
-        return if (luma(found) < DARK_PAPER) lighten(page, box, found) else found
+        // The middle of the ring, so one letter's glow or one fleck of the drawing is not taken for the paper.
+        val sorted = ring.sortedBy { luma(it) }
+        return if (sorted.isEmpty()) Color.WHITE else sorted[sorted.size / 2]
     }
 
-    /** The brightest paper near the block, for a block whose ring landed on its own outline. */
-    private fun lighten(page: Bitmap, box: Rect, fallback: Int): Int {
-        val out = max(6, box.height())
-        val found = ArrayList<Int>(64)
-        var x = box.left
-        while (x <= box.right) {
-            found.add(at(page, x, box.top - out))
-            found.add(at(page, x, box.bottom + out))
-            x += max(1, box.width() / 16)
-        }
-        var y = box.top
-        while (y <= box.bottom) {
-            found.add(at(page, box.left - out, y))
-            found.add(at(page, box.right + out, y))
-            y += max(1, box.height() / 16)
-        }
-        return found.maxByOrNull { luma(it) } ?: fallback
-    }
-
-    private fun fill(colour: Int): Paint = Paint().apply {
-        color = colour
+    private fun fill(top: Int, bottom: Int, covered: Rect): Paint = Paint().apply {
         style = Paint.Style.FILL
+        // The bubble's own shading, read above and below the words, carried across the patch they leave behind.
+        shader = LinearGradient(
+            0f,
+            covered.top.toFloat(),
+            0f,
+            max(covered.top + 1, covered.bottom).toFloat(),
+            top,
+            bottom,
+            Shader.TileMode.CLAMP,
+        )
         // The fill's edge fades instead of ending in a line, so the paper shows no rectangle behind the words.
         maskFilter = BlurMaskFilter(FEATHER, BlurMaskFilter.Blur.NORMAL)
+    }
+
+    /** The colour of one row of paper between two points: the middle of it, so a letter or a glow is not taken. */
+    private fun band(page: Bitmap, left: Int, right: Int, y: Int): Int {
+        val row = ArrayList<Int>(max(1, right - left))
+        var x = max(0, left)
+        val end = min(page.width - 1, right)
+        while (x <= end) {
+            row.add(at(page, x, y))
+            x += max(1, (end - left) / 24)
+        }
+        if (row.isEmpty()) return Color.WHITE
+        val sorted = row.sortedBy { luma(it) }
+        return sorted[sorted.size / 2]
     }
 
     // The room a block may write in: the block's own rect, grown outwards while the edge it grows into is empty
@@ -223,17 +240,6 @@ internal object PagePainter {
 
     private fun at(page: Bitmap, x: Int, y: Int): Int =
         page.getPixel(x.coerceIn(0, page.width - 1), y.coerceIn(0, page.height - 1))
-
-    /** The colour most of the surround is: a bubble's white, not the mix of it and the drawing behind it. */
-    private fun dominantOf(colours: IntArray): Int {
-        if (colours.isEmpty()) return Color.WHITE
-        val counts = HashMap<Int, Int>(64)
-        for (colour in colours) {
-            val key = Color.rgb(Color.red(colour) / 8 * 8, Color.green(colour) / 8 * 8, Color.blue(colour) / 8 * 8)
-            counts[key] = (counts[key] ?: 0) + 1
-        }
-        return counts.maxByOrNull { it.value }?.key ?: Color.WHITE
-    }
 
     private fun luma(colour: Int): Int =
         (Color.red(colour) * 299 + Color.green(colour) * 587 + Color.blue(colour) * 114) / 1000
@@ -327,9 +333,6 @@ internal object PagePainter {
 
     /** How far a pixel may sit from the block's paper and still be that paper. */
     private const val PAPER_TOLERANCE = 2_000
-
-    /** Under this the ring found an outline rather than paper. */
-    private const val DARK_PAPER = 40
 
     /** How far the fill's edge fades, in pixels. */
     private const val FEATHER = 3.5f
