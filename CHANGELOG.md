@@ -61,6 +61,7 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 - Use Material3 ModalBottomSheet instead of a vendored one for phones in AdaptiveSheet ([@AntsyLich](https://github.com/AntsyLich))
 
 ### Improved
+- Start the translation of the page on screen sooner: the pages ahead no longer take every worker, and the first page of a chapter no longer waits for the language to be found three times
 - Translate faster: the parts of a page are translated together and the next pages are started before they are reached
 - Keep the reading models loaded, so a page is read much sooner after the first one
 - Write the translation in even lines inside the bubble
@@ -79,6 +80,11 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 - Remove the "Refresh library covers" advanced setting, since a library update with "Automatically refresh metadata" turned on does the same ([@AntsyLich](https://github.com/AntsyLich))
 
 ### Fixed
+- Fix a translation landing in the bubble below the one it belongs to, while the bubble it was read from kept its original words
+- Fix the words of a bubble left beside its translation when the bubble was read in more than one piece
+- Fix a translation being written over the edge of another one, and writing that wandered into a neighbouring bubble
+- Fix a page being given up on after one service refused it, by leaving the services that are out of quota alone for a few minutes
+- Fix a page with little text read from it not being read again as a whole
 - Fix very small pieces of text being skipped instead of translated
 - Fix a line that the translation left out staying in its original words, by trying the other services for it
 - Fix a chapter in English being taken for Japanese because of one small Japanese line

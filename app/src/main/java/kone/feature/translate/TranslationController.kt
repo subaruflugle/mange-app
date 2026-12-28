@@ -25,6 +25,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
@@ -72,6 +74,7 @@ class TranslationController(
     private val built = HashSet<Int>()
     private val scripts = mutableMapOf<Long, PageScript>()
     private val guard = Any()
+    private val detecting = Mutex()
     private val tick = Channel<Unit>(Channel.CONFLATED)
     private val workers = ArrayList<Job>()
     private var chapterId = 0L
@@ -201,6 +204,7 @@ class TranslationController(
                     .getOrNull()
             } finally {
                 synchronized(guard) { inFlight.remove(next) }
+                tick.trySend(Unit)
             }
             if (file != null) {
                 val done = synchronized(guard) {
@@ -219,6 +223,9 @@ class TranslationController(
             null
         } else if (waiting.containsKey(visible)) {
             visible
+        } else if (inFlight.count { it != visible } >= WORKERS - 1) {
+            // The pages ahead never take every worker: the one on screen may be the next thing the reader asks for.
+            null
         } else {
             waiting.keys.minByOrNull { abs(it - visible) }
         }
@@ -229,41 +236,35 @@ class TranslationController(
             val bytes = runCatching { stream()?.use { it.readBytes() } }.getOrNull() ?: return@withContext null
             var page = decode(bytes, shrink = true) ?: return@withContext null
             try {
-                val script = scripts[chapterId] ?: PageOcr.script(page).also { scripts[chapterId] = it }
+                val script = scriptOf(chapterId, page)
                 val readStarted = System.currentTimeMillis()
                 var blocks = readAll(page, scriptsFor(script))
                 Log.d(
                     TAG,
                     "page $index: script=$script blocks=${blocks.size} size=${page.width}x${page.height}",
                 )
-                if (blocks.size < THIN_PAGE) {
-                    // A page that gives back one or two bubbles has not really been read: small words are lost
-                    // when a big page is read at a smaller size. The cheap fix first, its own size and the same
-                    // models, because that is what a page of small writing needs.
+                if (isThin(blocks, page)) {
+                    // A page that gives back few bubbles, or little text for its size, has not really been read:
+                    // small words are lost when a big page is read at a smaller size, and the chapter's script can
+                    // be the wrong one for this page. It is read again at its own size with every model, and what
+                    // the two readings found is kept together, each piece once.
                     val full = decode(bytes, shrink = false)
-                    if (full != null && full.width * full.height != page.width * page.height) {
-                        val again = readAll(full, scriptsFor(script))
-                        Log.d(
-                            TAG,
-                            "page $index: read again at ${full.width}x${full.height}, blocks=${again.size} " +
-                                "(was ${blocks.size})",
-                        )
-                        // The boxes and the picture they came from have to stay together: a box read on the small
-                        // page means nothing on the full one, and the words would land in another bubble.
-                        if (again.size >= blocks.size) {
-                            page.recycle()
-                            page = full
-                            blocks = again
-                        } else {
-                            full.recycle()
-                        }
+                    val wider = full ?: page
+                    val again = readAll(wider, PageScript.entries.toList())
+                    val before = if (full != null) blocks.map { scaledTo(it, page, full) } else blocks
+                    val merged = PageOcr.merge(listOf(again, before))
+                    Log.d(
+                        TAG,
+                        "page $index: read again at ${wider.width}x${wider.height}, blocks=${merged.size} " +
+                            "(was ${blocks.size})",
+                    )
+                    // The boxes and the picture they came from have to stay together: a box read on the small
+                    // page means nothing on the full one, and the words would land in another bubble.
+                    if (full != null) {
+                        page.recycle()
+                        page = full
                     }
-                }
-                if (blocks.size < THIN_PAGE) {
-                    // Still thin: the page may carry another script than the chapter's, so every model is asked.
-                    val every = readAll(page, PageScript.entries.toList())
-                    Log.d(TAG, "page $index: read with every script, blocks=${every.size} (was ${blocks.size})")
-                    if (every.size > blocks.size) blocks = every
+                    blocks = merged
                 }
                 if (blocks.isEmpty()) {
                     Log.w(TAG, "page $index: no text was found on the page")
@@ -355,6 +356,37 @@ class TranslationController(
         return out
     }
 
+    /** The chapter's script, found once: pages that start together wait for the first answer instead of each asking. */
+    private suspend fun scriptOf(chapter: Long, page: Bitmap): PageScript {
+        synchronized(guard) { scripts[chapter] }?.let { return it }
+        return detecting.withLock {
+            synchronized(guard) { scripts[chapter] } ?: PageOcr.script(page).also {
+                synchronized(guard) { scripts[chapter] = it }
+            }
+        }
+    }
+
+    /** Few bubbles, or text that covers very little of a page that has few bubbles: the page is read again. */
+    private fun isThin(blocks: List<PageBlock>, page: Bitmap): Boolean {
+        if (blocks.size < THIN_PAGE) return true
+        if (blocks.size >= PLENTY_OF_BLOCKS) return false
+        val text = blocks.sumOf { it.box.width().toLong() * it.box.height() }
+        return text * 100 < page.width.toLong() * page.height * MIN_TEXT_PERCENT
+    }
+
+    /** [block] moved from the picture [from] onto the picture [to], which is the same page at another size. */
+    private fun scaledTo(block: PageBlock, from: Bitmap, to: Bitmap): PageBlock {
+        val across = to.width.toFloat() / from.width
+        val down = to.height.toFloat() / from.height
+        val box = Rect(
+            (block.box.left * across).toInt(),
+            (block.box.top * down).toInt(),
+            (block.box.right * across).toInt(),
+            (block.box.bottom * down).toInt(),
+        )
+        return block.copy(box = box, lineHeight = (block.lineHeight * down).toInt())
+    }
+
     /** A block read column by column has its lines run together, which is what it says anyway. */
     private fun sentenceOf(text: String, script: PageScript): String = when (script) {
         PageScript.JAPANESE, PageScript.KOREAN, PageScript.CHINESE -> text.replace("\n", "")
@@ -395,14 +427,7 @@ class TranslationController(
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
         var sample = 1
-        while (shrink &&
-            (
-                bounds.outWidth / sample > MAX_WIDTH ||
-                    (bounds.outWidth.toLong() / sample) * (bounds.outHeight.toLong() / sample) > MAX_PIXELS
-                )
-        ) {
-            sample *= 2
-        }
+        while (tooBig(bounds, sample, shrink)) sample *= 2
         val options = BitmapFactory.Options().apply {
             inSampleSize = sample
             inPreferredConfig = Bitmap.Config.ARGB_8888
@@ -415,6 +440,13 @@ class TranslationController(
         } else {
             page
         }
+    }
+
+    /** The small copy is bounded in width and size; the full one only in size, so a very long strip still fits. */
+    private fun tooBig(bounds: BitmapFactory.Options, sample: Int, shrink: Boolean): Boolean {
+        val pixels = (bounds.outWidth.toLong() / sample) * (bounds.outHeight.toLong() / sample)
+        if (!shrink) return pixels > MAX_FULL_PIXELS
+        return bounds.outWidth / sample > MAX_WIDTH || pixels > MAX_PIXELS
     }
 
     private fun save(page: Bitmap, key: String): File? {
@@ -449,10 +481,17 @@ class TranslationController(
         /** Fewer bubbles than this means the page was not really read, and it is read again. */
         const val THIN_PAGE = 4
 
+        /** A page with this many bubbles was read, however little of it the writing covers. */
+        const val PLENTY_OF_BLOCKS = 10
+
+        /** Under this share of the page covered by writing, a page with few bubbles is read again. */
+        const val MIN_TEXT_PERCENT = 2
+
         /** How long to wait before asking a second time for a page that met no provider. */
         const val RETRY_MILLIS = 800L
         const val OVERLAP = 120
         const val MAX_WIDTH = 2400
         const val MAX_PIXELS = 12_000_000L
+        const val MAX_FULL_PIXELS = 25_000_000L
     }
 }

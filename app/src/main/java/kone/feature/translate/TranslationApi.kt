@@ -49,7 +49,9 @@ class TranslationApi(
                 putJsonArray("blocks") {
                     blocks.forEach { block ->
                         addJsonObject {
-                            put("id", block.id)
+                            // The numbers on the wire start at one: a server that reads a zero as "no number" gave
+                            // the first block the second one's number, and its words landed in the wrong bubble.
+                            put("id", block.id + WIRE_OFFSET)
                             put("text", block.text)
                         }
                     }
@@ -87,7 +89,7 @@ class TranslationApi(
             val item = runCatching { element.jsonObject }.getOrNull() ?: return@mapNotNull null
             val id = item["id"]?.jsonPrimitive?.intOrNull ?: return@mapNotNull null
             val line = item["t"]?.jsonPrimitive?.contentOrNull.orEmpty().trim()
-            if (line.isEmpty()) null else id to line
+            if (line.isEmpty()) null else (id - WIRE_OFFSET) to line
         }.toMap()
     }
 
@@ -103,5 +105,6 @@ class TranslationApi(
         /** kone's own server, the same one that keeps the reading positions. */
         const val SERVER_URL = "https://kone-progress.adhm60160.workers.dev"
         val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+        const val WIRE_OFFSET = 1
     }
 }

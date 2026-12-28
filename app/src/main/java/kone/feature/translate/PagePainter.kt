@@ -39,30 +39,64 @@ internal object PagePainter {
         typeface: Typeface? = null,
     ): Int {
         val canvas = Canvas(page)
-        var painted = 0
+        val jobs = ArrayList<Job>()
         for (block in blocks) {
             val text = lines[block.id]?.trim()?.takeIf { it.isNotEmpty() } ?: continue
             val box = tight(block.box, page)
             if (box.width() < 4 || box.height() < 4) continue
-            // The room the words may use: the bubble itself when the artwork shows where it ends. A block that is
-            // not inside anything is the reader's noise, and nothing is written for it.
-            val room = inside(page, box) ?: if (enclosed(page, box)) box else continue
-            // The bubble's own colour, read inside the room the words are given: a white bubble stays white and a
-            // dark one stays dark, so the fill never shows as a plate behind the words.
-            val background = edgeColour(page, room)
-            // The old words go under a flat fill of the bubble's own colour, kept inside the room: a blurred copy
-            // of the block leaves the words it covered showing through as a grey smear.
-            // The reader's box holds the middle of the old line, not its tails: the fill reaches a little past it,
-            // and the room keeps it off the bubble's own border.
-            val margin = max(2, box.height() / 4)
-            val covered = Rect(box).apply { inset(-margin, -margin) }
-            canvas.save()
-            canvas.clipRect(room)
-            canvas.drawRect(covered, fill(background))
-            canvas.restore()
-            if (draw(canvas, text, room, background, box.height(), rightToLeft, typeface)) painted++
+            // The room the words may use: the bubble itself when the artwork shows where it ends, and never far
+            // from the block, so the words stay in the bubble they were read in. A block that is not inside
+            // anything is the reader's noise, and nothing is written for it.
+            val found = inside(page, box) ?: if (enclosed(page, box)) box else continue
+            val room = near(box, found)
+            // The bubble's own colour is read before anything is painted, so a neighbour's fill is never mistaken
+            // for it.
+            jobs.add(Job(block.id, text, box, room, edgeColour(page, room)))
+        }
+        // Every old word goes first, and only then is anything written: a fill drawn after a translation would
+        // wipe the edge of it, and a word left outside every fill would show beside its own translation.
+        for (job in jobs) cover(canvas, job.room, job.box, job.background)
+        val written = jobs.mapTo(HashSet()) { it.id }
+        for (block in blocks) {
+            if (block.id in written) continue
+            // A piece of the same bubble the translation did not take: its words are under the new ones, so they
+            // go too instead of showing beside them.
+            val owner = jobs.firstOrNull { it.room.contains(block.box.centerX(), block.box.centerY()) } ?: continue
+            cover(canvas, owner.room, tight(block.box, page), owner.background)
+        }
+        var painted = 0
+        for (job in jobs) {
+            if (draw(canvas, job.text, job.room, job.background, job.box.height(), rightToLeft, typeface)) painted++
         }
         return painted
+    }
+
+    /** One translation waiting to be written: where it goes, and the paper under it. */
+    private class Job(val id: Int, val text: String, val box: Rect, val room: Rect, val background: Int)
+
+    /**
+     * The old words go under a flat fill of the bubble's own colour, kept inside the room: a blurred copy of the
+     * block leaves the words it covered showing through as a grey smear. The reader's box holds the middle of the
+     * old line, not its tails: the fill reaches a little past it, and the room keeps it off the bubble's own border.
+     */
+    private fun cover(canvas: Canvas, room: Rect, box: Rect, background: Int) {
+        val margin = max(2, box.height() / 4)
+        val covered = Rect(box).apply { inset(-margin, -margin) }
+        canvas.save()
+        canvas.clipRect(room)
+        canvas.drawRect(covered, fill(background))
+        canvas.restore()
+    }
+
+    /**
+     * The part of the bubble the words may use: the same on every side of the block, as far as the bubble goes and
+     * no further than half the block again. Borderless balloons have no edge to stop at, and a room that spread
+     * across the whole of the white around them put the words in another bubble.
+     */
+    private fun near(box: Rect, found: Rect): Rect {
+        val across = minOf(box.left - found.left, found.right - box.right, max(GROW_MIN, box.width() / 2))
+        val down = minOf(box.top - found.top, found.bottom - box.bottom, max(GROW_MIN, box.height() * 3 / 5))
+        return Rect(box.left - across, box.top - down, box.right + across, box.bottom + down)
     }
 
     /**
@@ -281,6 +315,7 @@ internal object PagePainter {
 
     private const val PADDING = 5
     private const val MIN_BOX = 14
+    private const val GROW_MIN = 8
     private const val MIN_SIZE = 3.5f
     private const val MAX_SIZE = 48f
 

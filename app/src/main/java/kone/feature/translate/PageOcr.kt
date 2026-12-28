@@ -102,8 +102,16 @@ internal object PageOcr {
      */
     suspend fun readAll(page: Bitmap, scripts: List<PageScript>): List<PageBlock> {
         // The models are independent, so they run side by side: the page waits for the slowest, not for all.
-        val found = ArrayList<PageBlock>()
         val reads = coroutineScope { scripts.map { script -> async { read(page, script) } }.awaitAll() }
+        return merge(reads)
+    }
+
+    /**
+     * Several readings of the same page as one list, in reading order. A piece of text found by more than one of
+     * them is kept once, and what the readings found apart is all kept.
+     */
+    fun merge(reads: List<List<PageBlock>>): List<PageBlock> {
+        val found = ArrayList<PageBlock>()
         for (blocks in reads) {
             for (block in blocks) {
                 val at = found.indexOfFirst { overlaps(it.box, block.box) }
