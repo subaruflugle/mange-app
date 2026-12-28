@@ -166,19 +166,13 @@ internal object PagePainter {
         return Shape(bounds, path)
     }
 
-    /**
-     * One row of the same paper around [middle]. The row is compared with the paper the block was found on, and with
-     * the colour just above it: a bubble shaded from dark to light is one bubble, and the colour above carries the
-     * walk over a shade that a single colour would stop at. A letter differs from both and ends the run.
-     */
+    /** One row of the same paper around [middle], or nothing when the row there is not that paper at all. */
     private fun run(page: Bitmap, y: Int, middle: Int, paper: Int, narrowest: Int): IntArray? {
-        val above = at(page, middle, y - 1)
-        fun same(colour: Int): Boolean = like(colour, paper) || like(colour, above)
-        if (!same(at(page, middle, y))) return null
+        if (!like(at(page, middle, y), paper)) return null
         var left = middle
-        while (left > 0 && same(at(page, left - 1, y))) left--
+        while (left > 0 && like(at(page, left - 1, y), paper)) left--
         var right = middle
-        while (right < page.width - 1 && same(at(page, right + 1, y))) right++
+        while (right < page.width - 1 && like(at(page, right + 1, y), paper)) right++
         if (right - left < narrowest) return null
         return intArrayOf(left, right)
     }
