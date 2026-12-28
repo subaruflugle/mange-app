@@ -322,9 +322,13 @@ class ReaderActivity : BaseActivity() {
                     if (stream != null) {
                         translateController.request(chapter.chapter.id, page.index) { stream() }
                     }
-                    // The next pages are started too, so they are already translated by the time they are reached.
-                    for (ahead in 1..TRANSLATE_AHEAD) {
-                        val next = chapter.pages?.getOrNull(state.currentPage - 1 + ahead) ?: break
+                    // The whole chapter is asked for, not only the pages around this one: translation is turned on
+                    // for a chapter, and a page that is read now is a page that will not wait when it is reached.
+                    // The nearest pages come first, so the ones around the reader are ready soonest.
+                    val pages = chapter.pages.orEmpty()
+                    val here = state.currentPage - 1
+                    for (at in pages.indices.sortedBy { kotlin.math.abs(it - here) }) {
+                        val next = pages[at]
                         val nextStream = next.stream ?: continue
                         translateController.request(chapter.chapter.id, next.index) { nextStream() }
                     }
@@ -1180,4 +1184,3 @@ private fun viewerColorFilter(grayscale: Boolean, invertedColors: Boolean): Colo
 private const val NANOS_PER_SECOND = 1_000_000_000f
 
 /** How many pages after the one on screen are translated ahead of the reader. */
-private const val TRANSLATE_AHEAD = 3

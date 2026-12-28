@@ -10,6 +10,7 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import kone.core.metro.AppCoroutineScope
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -77,6 +78,10 @@ class TranslationController(
     private val detecting = Mutex()
     private val tick = Channel<Unit>(Channel.CONFLATED)
     private val workers = ArrayList<Job>()
+
+    /** Pages that have been read and are waiting for their words, and the workers that carry them together. */
+    private val batches = Channel<Pending>(Channel.UNLIMITED)
+    private val batchWorkers = ArrayList<Job>()
     private var chapterId = 0L
     private var visible = 0
     private var finished = 0
@@ -174,6 +179,13 @@ class TranslationController(
     private fun stop() {
         workers.forEach { it.cancel() }
         workers.clear()
+        batchWorkers.forEach { it.cancel() }
+        batchWorkers.clear()
+        // A page still waiting for a batch is answered with nothing, so its reader draws it as it is.
+        while (true) {
+            val left = batches.tryReceive().getOrNull() ?: break
+            left.answer.complete(emptyMap())
+        }
     }
 
     /**
@@ -231,70 +243,203 @@ class TranslationController(
         }
     }
 
+    /**
+     * One page: read it, have its lines translated, draw the answer on it.
+     *
+     * The three steps are separate because a chapter is translated together: the page is read and its picture is
+     * let go, the lines wait with the lines of the pages read beside it for one request that carries them all, and
+     * the page is drawn the moment its own words come back. A chapter of nineteen pages is then four requests, not
+     * nineteen, and the page on screen still goes on its own first.
+     */
     private suspend fun build(index: Int, stream: () -> InputStream?, key: String): File? =
         withContext(Dispatchers.IO) {
             val bytes = runCatching { stream()?.use { it.readBytes() } }.getOrNull() ?: return@withContext null
-            var page = decode(bytes, shrink = true) ?: return@withContext null
+            // The page on screen keeps its picture: it is drawn the moment its words come back, and reading it a
+            // second time would be a part of the wait. The pages behind it are read again instead of held.
+            val read = read(index, bytes, keep = index == visible) ?: return@withContext null
+            val translateStarted = System.currentTimeMillis()
+            var lines = if (index == visible) translate(read.script, read.blocks) else batch(index, read.script, read.blocks)
+            // Whatever the batch left out is asked for on its own, so no bubble keeps its original words.
+            lines = fillGaps(read.script, read.blocks, lines)
+            Log.d(
+                TAG,
+                "page $index: read=${read.blocks.size} translated=${lines.size} " +
+                    "failed=${read.blocks.size - lines.size} ocrMs=${translateStarted - read.started} " +
+                    "translateMs=${System.currentTimeMillis() - translateStarted}",
+            )
+            if (lines.isEmpty()) return@withContext null
+            // The picture is read again rather than held while the page waits: several pages wait at once, and a
+            // decoded page is many times the size of the bytes it came from.
+            val canvas = read.page ?: decode(bytes, shrink = !read.full) ?: return@withContext null
             try {
-                val script = scriptOf(chapterId, page)
-                val readStarted = System.currentTimeMillis()
-                var blocks = readAll(page, scriptsFor(script))
-                Log.d(
-                    TAG,
-                    "page $index: script=$script blocks=${blocks.size} size=${page.width}x${page.height}",
-                )
-                if (isThin(blocks, page)) {
-                    // A page that gives back few bubbles, or little text for its size, has not really been read:
-                    // small words are lost when a big page is read at a smaller size, and the chapter's script can
-                    // be the wrong one for this page. It is read again at its own size with every model, and what
-                    // the two readings found is kept together, each piece once.
-                    val full = decode(bytes, shrink = false)
-                    val wider = full ?: page
-                    val again = readAll(wider, PageScript.entries.toList())
-                    val before = if (full != null) blocks.map { scaledTo(it, page, full) } else blocks
-                    val merged = PageOcr.merge(listOf(again, before))
-                    Log.d(
-                        TAG,
-                        "page $index: read again at ${wider.width}x${wider.height}, blocks=${merged.size} " +
-                            "(was ${blocks.size})",
-                    )
-                    // The boxes and the picture they came from have to stay together: a box read on the small
-                    // page means nothing on the full one, and the words would land in another bubble.
-                    if (full != null) {
-                        page.recycle()
-                        page = full
-                    }
-                    blocks = merged
-                }
-                // What the reader invents on blank paper is a mark or a stray letter, not words, and is left alone.
-                blocks = blocks.filter { hasWords(it.text) }
-                if (blocks.isEmpty()) {
-                    Log.w(TAG, "page $index: no text was found on the page")
-                    return@withContext null
-                }
-                // The reader splits one bubble into several pieces: they are translated and written as one.
-                blocks = BubbleMerge.merge(blocks, script)
-                val translateStarted = System.currentTimeMillis()
-                val lines = translate(script, blocks)
-                val translateMs = System.currentTimeMillis() - translateStarted
-                Log.d(
-                    TAG,
-                    "page $index: read=${blocks.size} translated=${lines.size} failed=${blocks.size - lines.size} " +
-                        "ocrMs=${translateStarted - readStarted} translateMs=$translateMs",
-                )
-                if (lines.isEmpty()) return@withContext null
                 PagePainter.paint(
-                    page = page,
-                    blocks = blocks,
+                    page = canvas,
+                    blocks = read.blocks,
                     lines = lines,
                     rightToLeft = language in RIGHT_TO_LEFT,
                     typeface = typeface,
                 )
-                save(page, key)
+                save(canvas, key)
             } finally {
-                page.recycle()
+                canvas.recycle()
             }
         }
+
+    /** A page waiting for its words, and where the answer goes when it comes. */
+    private class Pending(
+        val index: Int,
+        val script: PageScript,
+        val blocks: List<PageBlock>,
+        val answer: CompletableDeferred<Map<Int, String>>,
+    )
+
+    /**
+     * Hands a page's lines to the chapter's next request instead of asking for the page alone, and waits for them.
+     *
+     * The page keeps its place in the queue with the pages read beside it: a request carrying several pages'
+     * lines costs about what one page costs, so the chapter is done in a few requests instead of one per page.
+     */
+    private suspend fun batch(index: Int, script: PageScript, blocks: List<PageBlock>): Map<Int, String> {
+        val answer = CompletableDeferred<Map<Int, String>>()
+        batches.trySend(Pending(index, script, blocks, answer))
+        if (batchWorkers.none { it.isActive }) {
+            batchWorkers.clear()
+            repeat(BATCH_WORKERS) { batchWorkers.add(scope.launch { batchWork() }) }
+        }
+        tick.trySend(Unit)
+        return answer.await()
+    }
+
+    private suspend fun batchWork() {
+        while (_mode.value) {
+            val first = batches.receive()
+            val group = ArrayList<Pending>()
+            group.add(first)
+            var lines = first.blocks.size
+            // The pages are read a few at a time and finish within a moment of each other, so a short wait fills
+            // the request instead of sending it with one page in it.
+            val gatherUntil = System.currentTimeMillis() + GATHER_MILLIS
+            while (group.size < BATCH_PAGES && lines < BATCH_LINES) {
+                val left = gatherUntil - System.currentTimeMillis()
+                if (left <= 0) break
+                val more = withTimeoutOrNull(left) { batches.receive() } ?: break
+                group.add(more)
+                lines += more.blocks.size
+            }
+            try {
+                val answers = askTogether(group)
+                group.forEach { page -> page.answer.complete(answers[page.index] ?: emptyMap()) }
+            } finally {
+                // A request that was stopped halfway leaves no page waiting on it forever.
+                group.forEach { page -> page.answer.complete(emptyMap()) }
+            }
+        }
+    }
+
+    /** One request for several pages' lines, and the answer split back page by page. */
+    private suspend fun askTogether(group: List<Pending>): Map<Int, Map<Int, String>> {
+        val chapter = chapterId
+        val target = language
+        val script = synchronized(guard) { scripts[chapter] } ?: group.first().script
+        // Each page's line numbers are its own, so they are moved into a slot of their own on the way out and
+        // brought back on the way in: two pages in one request must never share a number.
+        val wire = ArrayList<PageBlock>()
+        group.forEachIndexed { slot, page ->
+            page.blocks.forEach { block ->
+                wire.add(block.copy(id = slot * SLOT + block.id, text = sentenceOf(block.text, page.script)))
+            }
+        }
+        var outcome = api.translate(chapter, target, script, wire)
+        if (outcome is TranslationApi.Outcome.Unavailable) {
+            delay(RETRY_MILLIS)
+            outcome = api.translate(chapter, target, script, wire)
+        }
+        when (outcome) {
+            is TranslationApi.Outcome.Done -> {
+                Log.d(
+                    TAG,
+                    "batch: pages=${group.size} lines=${wire.size} got=${outcome.lines.size} provider=${outcome.provider}",
+                )
+                val split = HashMap<Int, HashMap<Int, String>>()
+                for ((id, text) in outcome.lines) {
+                    split.getOrPut(id / SLOT) { HashMap() }[id % SLOT] = text
+                }
+                return group.mapIndexed { slot, page -> page.index to (split[slot] ?: emptyMap()) }.toMap()
+            }
+            TranslationApi.Outcome.SubscribersOnly -> {
+                _message.value = Message.SubscribersOnly
+                turnOff()
+            }
+            TranslationApi.Outcome.OutOfPages -> {
+                _message.value = Message.OutOfPages
+                turnOff()
+            }
+            TranslationApi.Outcome.SignIn -> {
+                _message.value = Message.SignIn
+                turnOff()
+            }
+            TranslationApi.Outcome.Unavailable -> _message.value = Message.Unavailable
+        }
+        return emptyMap()
+    }
+
+    /** A page as it was read: its words, where they sit, and whether the boxes belong to the page at full size. */
+    private class Read(
+        val script: PageScript,
+        val blocks: List<PageBlock>,
+        val full: Boolean,
+        val started: Long,
+        val page: Bitmap?,
+    )
+
+    private suspend fun read(index: Int, bytes: ByteArray, keep: Boolean): Read? {
+        var page = decode(bytes, shrink = true) ?: return null
+        var full = false
+        var handed = false
+        val started = System.currentTimeMillis()
+        try {
+            val script = scriptOf(chapterId, page)
+            var blocks = readAll(page, scriptsFor(script))
+            Log.d(TAG, "page $index: script=$script blocks=${blocks.size} size=${page.width}x${page.height}")
+            if (isThin(blocks, page)) {
+                // A page that gives back few bubbles, or little text for its size, has not really been read:
+                // small words are lost when a big page is read at a smaller size, and the chapter's script can
+                // be the wrong one for this page. It is read again at its own size with every model, and what
+                // the two readings found is kept together, each piece once.
+                val whole = decode(bytes, shrink = false)
+                val wider = whole ?: page
+                val again = readAll(wider, PageScript.entries.toList())
+                val before = if (whole != null) blocks.map { scaledTo(it, page, whole) } else blocks
+                val merged = PageOcr.merge(listOf(again, before))
+                Log.d(
+                    TAG,
+                    "page $index: read again at ${wider.width}x${wider.height}, blocks=${merged.size} " +
+                        "(was ${blocks.size})",
+                )
+                // The boxes and the picture they came from have to stay together: a box read on the small
+                // page means nothing on the full one, and the words would land in another bubble.
+                if (whole != null) {
+                    page.recycle()
+                    page = whole
+                    full = true
+                }
+                blocks = merged
+            }
+            // What the reader invents on blank paper is a mark or a stray letter, not words, and is left alone.
+            blocks = blocks.filter { hasWords(it.text) }
+            if (blocks.isEmpty()) {
+                Log.w(TAG, "page $index: no text was found on the page")
+                return null
+            }
+            // The reader splits one bubble into several pieces: they are translated and written as one.
+            val merged = BubbleMerge.merge(blocks, script)
+            Log.d(TAG, "page $index: read=${merged.size} ocrMs=${System.currentTimeMillis() - started}")
+            if (keep) handed = true
+            return Read(script, merged, full, started, if (keep) page else null)
+        } finally {
+            if (!handed) page.recycle()
+        }
+    }
 
     private suspend fun translate(script: PageScript, blocks: List<PageBlock>): Map<Int, String> {
         val out = HashMap<Int, String>(blocks.size)
@@ -343,8 +488,20 @@ class TranslationController(
                 }
             }
         }
-        // A line the model left out is asked for on its own, so no bubble keeps its original words.
+        return fillGaps(script, blocks, out)
+    }
+
+    /** A line the model left out is asked for on its own, so no bubble keeps its original words. */
+    private suspend fun fillGaps(
+        script: PageScript,
+        blocks: List<PageBlock>,
+        had: Map<Int, String>,
+    ): Map<Int, String> {
+        val out = HashMap<Int, String>(had)
         val missing = blocks.filter { it.id !in out }
+        if (missing.isEmpty()) return out
+        val chapter = chapterId
+        val target = language
         val retries = coroutineScope {
             missing.chunked(GAP_LINES).map { gap ->
                 val alone = gap.map { it.copy(text = sentenceOf(it.text, script)) }
@@ -480,7 +637,18 @@ class TranslationController(
         const val FACE = "fonts/noto_naskh_arabic.ttf"
         val RIGHT_TO_LEFT = setOf("ar", "fa", "ur", "he", "ckb")
         const val MAX_LINES = 20
-        const val MAX_WAITING = 12
+        const val MAX_WAITING = 80
+
+        /** A chapter request carries this many lines, from up to this many pages, and this many go at once. */
+        const val BATCH_LINES = 36
+        const val BATCH_PAGES = 4
+        const val BATCH_WORKERS = 2
+
+        /** How long a page waits for the pages read beside it before its lines go on their own. */
+        const val GATHER_MILLIS = 700L
+
+        /** The room one page's line numbers get in a request that carries several pages. */
+        const val SLOT = 1000
         const val GAP_LINES = 4
         const val WORKERS = 3
         const val IDLE_MILLIS = 15_000L
