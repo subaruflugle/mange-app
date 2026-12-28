@@ -164,12 +164,12 @@ class PagePainterDeviceTest {
         // was just written is taken as a block of its own. Nothing found that way is read once more at twice the
         // width, which is how a sound effect drawn large is caught.
         val sweepStarted = System.currentTimeMillis()
-        val painted = blocks.map { it.box }
+        val writtenBoxes = blocks.map { it.box }
         fun leftovers(found: List<PageBlock>): List<PageBlock> = found.filter { block ->
             val letters = block.text.count { it.isLetter() }
             val mine = block.text.count { it in '\u0600'..'\u06FF' }
             letters > 0 && mine * 10 < letters * 4 &&
-                painted.none { it.contains(block.box.centerX(), block.box.centerY()) }
+                writtenBoxes.none { it.contains(block.box.centerX(), block.box.centerY()) }
         }.mapIndexed { i, block -> block.copy(id = i) }.let { BubbleMerge.merge(it, script) }
         var again = leftovers(PageOcr.readAll(page, scripts))
         if (again.isEmpty() && page.width < 1600) {
