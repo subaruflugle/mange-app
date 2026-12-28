@@ -1,6 +1,7 @@
 package kone.feature.translate
 
 import android.graphics.Bitmap
+import android.graphics.Rect
 import android.graphics.BitmapFactory
 import android.graphics.Typeface
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -159,15 +160,34 @@ class PagePainterDeviceTest {
         val paintMs = System.currentTimeMillis() - paintStarted
 
         // What the first reading missed is read again the way the app does it after painting: the page is read
-        // once more, and every block that is not in the reader's own letters is taken as a block of its own.
+        // once more, and every block that is not in the reader's own letters and does not sit where the translation
+        // was just written is taken as a block of its own. Nothing found that way is read once more at twice the
+        // width, which is how a sound effect drawn large is caught.
         val sweepStarted = System.currentTimeMillis()
-        val again = BubbleMerge.merge(
-            PageOcr.readAll(page, scripts).filter { block ->
-                val letters = block.text.count { it.isLetter() }
-                letters > 0 && block.text.count { it in '\u0600'..'\u06FF' } * 10 < letters * 4
-            }.mapIndexed { i, block -> block.copy(id = i) },
-            script,
-        )
+        val painted = blocks.map { it.box }
+        fun leftovers(found: List<PageBlock>): List<PageBlock> = found.filter { block ->
+            val letters = block.text.count { it.isLetter() }
+            val mine = block.text.count { it in '\u0600'..'\u06FF' }
+            letters > 0 && mine * 10 < letters * 4 &&
+                painted.none { it.contains(block.box.centerX(), block.box.centerY()) }
+        }.mapIndexed { i, block -> block.copy(id = i) }.let { BubbleMerge.merge(it, script) }
+        var again = leftovers(PageOcr.readAll(page, scripts))
+        if (again.isEmpty() && page.width < 1600) {
+            val factor = minOf(2f, 1600f / page.width)
+            val wide = Bitmap.createScaledBitmap(page, (page.width * factor).toInt(), (page.height * factor).toInt(), true)
+            again = leftovers(PageOcr.readAll(wide, scripts)).map { block ->
+                block.copy(
+                    box = Rect(
+                        (block.box.left / factor).toInt(),
+                        (block.box.top / factor).toInt(),
+                        (block.box.right / factor).toInt(),
+                        (block.box.bottom / factor).toInt(),
+                    ),
+                    lineHeight = (block.lineHeight / factor).toInt(),
+                )
+            }
+            wide.recycle()
+        }
         val sweepLines = again.mapIndexed { i, block -> block.id to said[(blocks.size + i) % said.size] }.toMap()
         val swept = if (again.isEmpty()) 0 else PagePainter.paint(page, again, sweepLines, true, face)
         val sweepMs = System.currentTimeMillis() - sweepStarted
