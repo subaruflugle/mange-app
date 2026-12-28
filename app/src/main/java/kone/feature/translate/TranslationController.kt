@@ -110,6 +110,9 @@ class TranslationController(
     fun turnOn() {
         _message.value = null
         _mode.value = true
+        // The bar is on the screen before any page is read: the reader asked for this and sees that it started,
+        // instead of a page that looks untouched for as long as the first reading takes.
+        _progress.value = Progress(0, maxOf(total, 0))
     }
 
     /** Stops the work in hand. The pages already translated stay, so turning it back on costs nothing. */
@@ -310,10 +313,17 @@ class TranslationController(
         var wrote = false
         repeat(SWEEP_PASSES) { pass ->
             val found = readAll(page, scriptsFor(script))
-            val left = found.filter { hasWords(it.text) && !looksWritten(it.text) }
+            var left = found.filter { hasWords(it.text) && !looksWritten(it.text) }
             if (left.isEmpty()) {
-                if (pass == 0) Log.d(TAG, "page $index: sweep found nothing left")
-                return wrote
+                // A sound effect drawn large in a decorated face is often too small for the reader at the size the
+                // page is shown: the page is read once more, twice as wide, and what it finds is brought back to the
+                // page it came from.
+                left = larger(page, scriptsFor(script), script)
+                if (left.isEmpty()) {
+                    if (pass == 0) Log.d(TAG, "page $index: sweep found nothing left")
+                    return wrote
+                }
+                Log.d(TAG, "page $index: sweep $pass found ${left.size} in a larger reading")
             }
             val blocks = BubbleMerge.merge(left.mapIndexed { i, block -> block.copy(id = i) }, script)
             val lines = fillGaps(script, blocks, emptyMap())
@@ -353,6 +363,34 @@ class TranslationController(
                 page.recycle()
             }
         }
+
+    /**
+     * The page read again at twice its width, for words that are drawn large and decorated and that the reader
+     * passes over at the size the page is shown. The blocks come back in the page's own coordinates.
+     */
+    private suspend fun larger(page: Bitmap, scripts: List<PageScript>, script: PageScript): List<PageBlock> {
+        if (page.width >= LARGE_WIDTH) return emptyList()
+        val factor = min(2f, LARGE_WIDTH.toFloat() / page.width)
+        val wide = runCatching {
+            Bitmap.createScaledBitmap(page, (page.width * factor).toInt(), (page.height * factor).toInt(), true)
+        }.getOrNull() ?: return emptyList()
+        try {
+            val found = readAll(wide, scripts)
+            return found.filter { hasWords(it.text) }.map { block ->
+                block.copy(
+                    box = Rect(
+                        (block.box.left / factor).toInt(),
+                        (block.box.top / factor).toInt(),
+                        (block.box.right / factor).toInt(),
+                        (block.box.bottom / factor).toInt(),
+                    ),
+                    lineHeight = (block.lineHeight / factor).toInt(),
+                )
+            }.mapIndexed { i, block -> block.copy(id = i) }.let { BubbleMerge.merge(it, script) }
+        } finally {
+            wide.recycle()
+        }
+    }
 
     /** Whether a block is already in the reader's language: the translation just written is not read again. */
     private fun looksWritten(text: String): Boolean {
@@ -720,6 +758,9 @@ class TranslationController(
         const val BATCH_LINES = 36
         const val BATCH_PAGES = 4
         const val BATCH_WORKERS = 2
+
+        /** Past this width a page is not read any larger: the reader already sees all a phone can hold. */
+        const val LARGE_WIDTH = 1600
 
         /** How many times a page is read again for the words the first reading missed. */
         const val SWEEP_PASSES = 2
