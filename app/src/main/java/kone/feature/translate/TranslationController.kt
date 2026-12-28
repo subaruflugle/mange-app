@@ -242,15 +242,21 @@ class TranslationController(
                     // models, because that is what a page of small writing needs.
                     val full = decode(bytes, shrink = false)
                     if (full != null && full.width * full.height != page.width * page.height) {
-                        page.recycle()
-                        page = full
-                        val again = readAll(page, scriptsFor(script))
+                        val again = readAll(full, scriptsFor(script))
                         Log.d(
                             TAG,
-                            "page $index: read again at ${page.width}x${page.height}, blocks=${again.size} " +
+                            "page $index: read again at ${full.width}x${full.height}, blocks=${again.size} " +
                                 "(was ${blocks.size})",
                         )
-                        if (again.size >= blocks.size) blocks = again
+                        // The boxes and the picture they came from have to stay together: a box read on the small
+                        // page means nothing on the full one, and the words would land in another bubble.
+                        if (again.size >= blocks.size) {
+                            page.recycle()
+                            page = full
+                            blocks = again
+                        } else {
+                            full.recycle()
+                        }
                     }
                 }
                 if (blocks.size < THIN_PAGE) {

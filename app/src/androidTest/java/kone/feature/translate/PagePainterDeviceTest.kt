@@ -86,6 +86,21 @@ class PagePainterDeviceTest {
         assertEquals("a block of text was left unpainted: $counters", counters.read, counters.painted)
     }
 
+    /** The pages a reader sent in from a phone, where the words landed in the wrong bubble. */
+    @Test
+    fun aPageFromTheAppKeepsEveryBubbleInItsOwnPlace() = runBlocking {
+        val counters = page("page-user-3.jpg", "user3")
+        assertTrue("the page's text was not found: $counters", counters.read >= 1)
+        assertEquals("a block of text was left unpainted: $counters", counters.read, counters.painted)
+    }
+
+    @Test
+    fun aSecondPageFromTheAppKeepsEveryBubbleInItsOwnPlace() = runBlocking {
+        val counters = page("page-user-2.jpg", "user2")
+        assertTrue("the page's text was not found: $counters", counters.read >= 1)
+        assertEquals("a block of text was left unpainted: $counters", counters.read, counters.painted)
+    }
+
     @Test
     fun aCoverWithATitleComesOutTranslated() = runBlocking {
         val counters = page("page-cover.jpg", "cover")
