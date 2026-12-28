@@ -151,7 +151,9 @@ class PagePainterDeviceTest {
         val said = translated?.takeIf { it.size >= blocks.size } ?: arabic
         // Keyed by the block's own number, the way the app keeps a translation with its block: a list order that
         // changes when a block is dropped would put one bubble's words in another.
-        val lines = blocks.associate { block -> block.id to said[block.id % said.size] }
+        // Every line names the page and the block it was written for, so a picture can never show one bubble wearing
+        // another's words without it being plain to see.
+        val lines = blocks.associate { block -> block.id to "$name#${block.id}: " + said[block.id % said.size] }
         val paintStarted = System.currentTimeMillis()
         val painted = PagePainter.paint(page, blocks, lines, rightToLeft = true, typeface = face)
         val paintMs = System.currentTimeMillis() - paintStarted
@@ -192,7 +194,9 @@ class PagePainterDeviceTest {
             }
             wide.recycle()
         }
-        val sweepLines = again.associate { block -> block.id to said[(blocks.size + block.id) % said.size] }
+        val sweepLines = again.associate { block ->
+            block.id to "$name+${block.id}: " + said[(blocks.size + block.id) % said.size]
+        }
         val swept = if (again.isEmpty()) 0 else PagePainter.paint(page, again, sweepLines, true, face)
         val sweepMs = System.currentTimeMillis() - sweepStarted
 
