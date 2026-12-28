@@ -17,6 +17,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -229,25 +230,34 @@ class TranslationController(
             var page = decode(bytes, shrink = true) ?: return@withContext null
             try {
                 val script = scripts[chapterId] ?: PageOcr.script(page).also { scripts[chapterId] = it }
+                val readStarted = System.currentTimeMillis()
                 var blocks = readAll(page, scriptsFor(script))
                 Log.d(
                     TAG,
                     "page $index: script=$script blocks=${blocks.size} size=${page.width}x${page.height}",
                 )
-                if (blocks.isEmpty()) {
-                    // Small words are lost when a big page is read at a smaller size: read it at its own size.
+                if (blocks.size < THIN_PAGE) {
+                    // A page that gives back one or two bubbles has not really been read: small words are lost
+                    // when a big page is read at a smaller size. The cheap fix first, its own size and the same
+                    // models, because that is what a page of small writing needs.
                     val full = decode(bytes, shrink = false)
-                    if (full != null) {
+                    if (full != null && full.width * full.height != page.width * page.height) {
                         page.recycle()
                         page = full
-                        blocks = readAll(page, scriptsFor(script))
-                        Log.d(TAG, "page $index: read again at ${page.width}x${page.height}, blocks=${blocks.size}")
+                        val again = readAll(page, scriptsFor(script))
+                        Log.d(
+                            TAG,
+                            "page $index: read again at ${page.width}x${page.height}, blocks=${again.size} " +
+                                "(was ${blocks.size})",
+                        )
+                        if (again.size >= blocks.size) blocks = again
                     }
                 }
-                if (blocks.isEmpty()) {
-                    // Nothing found with the chapter's script or with latin: read it with every model there is.
-                    blocks = readAll(page, PageScript.entries.toList())
-                    Log.d(TAG, "page $index: read with every script, blocks=${blocks.size}")
+                if (blocks.size < THIN_PAGE) {
+                    // Still thin: the page may carry another script than the chapter's, so every model is asked.
+                    val every = readAll(page, PageScript.entries.toList())
+                    Log.d(TAG, "page $index: read with every script, blocks=${every.size} (was ${blocks.size})")
+                    if (every.size > blocks.size) blocks = every
                 }
                 if (blocks.isEmpty()) {
                     Log.w(TAG, "page $index: no text was found on the page")
@@ -255,10 +265,13 @@ class TranslationController(
                 }
                 // The reader splits one bubble into several pieces: they are translated and written as one.
                 blocks = BubbleMerge.merge(blocks, script)
+                val translateStarted = System.currentTimeMillis()
                 val lines = translate(script, blocks)
+                val translateMs = System.currentTimeMillis() - translateStarted
                 Log.d(
                     TAG,
-                    "page $index: read=${blocks.size} translated=${lines.size} failed=${blocks.size - lines.size}",
+                    "page $index: read=${blocks.size} translated=${lines.size} failed=${blocks.size - lines.size} " +
+                        "ocrMs=${translateStarted - readStarted} translateMs=$translateMs",
                 )
                 if (lines.isEmpty()) return@withContext null
                 PagePainter.paint(
@@ -282,7 +295,16 @@ class TranslationController(
         val answers = coroutineScope {
             blocks.chunked(MAX_LINES).map { chunk ->
                 val asked = chunk.map { it.copy(text = sentenceOf(it.text, script)) }
-                async { api.translate(chapter, target, script, asked) }
+                async {
+                    val first = api.translate(chapter, target, script, asked)
+                    // A chunk that met no provider at all is asked once more before its lines are given up on.
+                    if (first is TranslationApi.Outcome.Unavailable) {
+                        delay(RETRY_MILLIS)
+                        api.translate(chapter, target, script, asked)
+                    } else {
+                        first
+                    }
+                }
             }.awaitAll()
         }
         for (answer in answers) {
@@ -417,6 +439,12 @@ class TranslationController(
         const val WORKERS = 3
         const val IDLE_MILLIS = 15_000L
         const val BAND = 1600
+
+        /** Fewer bubbles than this means the page was not really read, and it is read again. */
+        const val THIN_PAGE = 4
+
+        /** How long to wait before asking a second time for a page that met no provider. */
+        const val RETRY_MILLIS = 800L
         const val OVERLAP = 120
         const val MAX_WIDTH = 2400
         const val MAX_PIXELS = 12_000_000L
