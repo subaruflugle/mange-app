@@ -258,7 +258,13 @@ class TranslationController(
             // second time would be a part of the wait. The pages behind it are read again instead of held.
             val read = read(index, bytes, keep = index == visible) ?: return@withContext null
             val translateStarted = System.currentTimeMillis()
-            var lines = if (index == visible) translate(read.script, read.blocks) else batch(index, read.script, read.blocks)
+            var lines = if (index ==
+                visible
+            ) {
+                translate(read.script, read.blocks)
+            } else {
+                batch(index, read.script, read.blocks)
+            }
             // Whatever the batch left out is asked for on its own, so no bubble keeps its original words.
             lines = fillGaps(read.script, read.blocks, lines)
             Log.d(
