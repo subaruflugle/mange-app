@@ -40,6 +40,7 @@ internal object PagePainter {
         lines: Map<Int, String>,
         rightToLeft: Boolean = false,
         typeface: Typeface? = null,
+        written: MutableList<Rect>? = null,
     ): Int {
         val canvas = Canvas(page)
         val jobs = ArrayList<Job>()
