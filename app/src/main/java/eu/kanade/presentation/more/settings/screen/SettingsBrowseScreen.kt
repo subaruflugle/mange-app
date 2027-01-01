@@ -37,6 +37,9 @@ data object SettingsBrowseScreen : SearchableSettings {
 
         val reposCount by getExtensionStoreCountAsFlow().collectAsState(0)
 
+        val communityApi = remember { context.appGraph.communityApi }
+        val isAdmin by communityApi.adminChanges.collectAsState(communityApi.cachedAdmin)
+
         return listOf(
             Preference.PreferenceGroup(
                 title = stringResource(MR.strings.label_sources),
@@ -59,10 +62,14 @@ data object SettingsBrowseScreen : SearchableSettings {
                 preferenceItems = listOf(
                     Preference.PreferenceItem.MultiSelectListPreference(
                         preference = sourcePreferences.enabledContentWarnings,
-                        entries = mapOf(
-                            ContentWarning.SAFE to stringResource(MR.strings.ext_content_warning_safe),
-                            ContentWarning.MIXED to stringResource(MR.strings.ext_content_warning_mixed),
-                        ),
+                        entries = buildMap {
+                            put(ContentWarning.SAFE, stringResource(MR.strings.ext_content_warning_safe))
+                            put(ContentWarning.MIXED, stringResource(MR.strings.ext_content_warning_mixed))
+                            // NSFW is the admin account's alone, so only it is offered the choice.
+                            if (isAdmin) {
+                                put(ContentWarning.NSFW, stringResource(MR.strings.ext_content_warning_nsfw))
+                            }
+                        },
                         title = stringResource(MR.strings.pref_allowed_content_warnings),
                         subtitleProvider = { value, entries ->
                             remember(value, entries) {
